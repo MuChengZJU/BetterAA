@@ -27,6 +27,58 @@
   body.is-mobile #desktopBoard { display: none; }
   body.is-mobile #mobileWrap { display: block; }
   body.is-mobile .top-bar-left, body.is-mobile .drawer-panel, body.is-mobile .tree-explainer, body.is-mobile .axis-brush { display: none !important; }
+  body.is-mobile-land #mobileBoard { width: 844px; height: 390px; }
+  body.is-mobile-land .mobile-notch {
+    top: 50%; left: 10px; transform: translateY(-50%);
+    width: 24px; height: 96px; border-radius: 99px;
+  }
+  body.is-mobile-land .mobile-home-ind {
+    bottom: 6px; left: 50%; transform: translateX(-50%);
+    width: 112px; height: 3.5px;
+  }
+  /* Mobile Landscape (844x390) Floating Apple Glass UI */
+  .apple-ml-top {
+    position: absolute; top: 8px; left: 46px; right: 14px; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    pointer-events: none;
+  }
+  .apple-ml-top > * { pointer-events: auto; }
+  .apple-ml-grp { display: flex; align-items: center; gap: 5px; }
+  .apple-ml-pill {
+    padding: 4.5px 10px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11px; font-weight: 650; color: #1d1d1f;
+  }
+  .apple-ml-btn {
+    border: 1px solid rgba(255,255,255,0.92); background: rgba(255,255,255,0.82);
+    backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.06);
+    border-radius: 999px; padding: 4.5px 9.5px; font-size: 10px; font-weight: 620;
+    color: #1d1d1f; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  }
+  .apple-ml-btn.active { background: #1d1d1f; border-color: #1d1d1f; color: #fff; }
+  .apple-ml-pop {
+    position: absolute; top: 44px; left: 56px; z-index: 45; width: 222px;
+    border-radius: 15px; padding: 7px 8px;
+    background: rgba(255,255,255,0.86); backdrop-filter: blur(26px) saturate(190%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    border: 1px solid rgba(255,255,255,0.92);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.12);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .apple-ml-pop .qj-pill { padding: 2px 5.5px; font-size: 9.2px; }
+  .apple-ml-pop .qj-grid { gap: 5px; }
+  .apple-ml-status {
+    padding: 3.5px 8.5px; border-radius: 99px; font-size: 9.2px; font-weight: 620;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+    background: rgba(255,255,255,0.82); backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,0.9); box-shadow: 0 3px 10px rgba(0,0,0,0.06);
+  }
+  .apple-rot-nudge {
+    border: none; background: rgba(0,113,227,0.12); color: #0071e3;
+    font-size: 9.5px; font-weight: 700; padding: 4px 8px; border-radius: 99px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .apple-rot-nudge:hover { background: rgba(0,113,227,0.2); }
 
   .canvas-root {
     position: absolute; inset: 0; overflow: hidden; cursor: default; user-select: none;
@@ -432,8 +484,9 @@
   <div class="top-bar-right">
     <button class="pill-toggle glass" id="rankToggle"><span class="dot" style="background:#f59e0b;"></span><span>榜单</span></button>
     <div class="device-fab glass" id="deviceFab">
-      <button class="active" data-dev="desktop">横屏</button>
-      <button data-dev="mobile">竖屏</button>
+      <button class="active" data-dev="desktop">电脑</button>
+      <button data-dev="mobile-land">手机横屏</button>
+      <button data-dev="mobile-port">手机竖屏</button>
     </div>
   </div>
 </header>
@@ -554,6 +607,7 @@ const Y_BASE_MIN = 6, Y_BASE_MAX = 69;
 
 const state = {
   isMobile: false,
+  deviceMode: 'desktop', // 'desktop' | 'mobile-land' | 'mobile-port'
   nodeStyle: 'logo',      // DEFAULT compact model logo (user prefers shrunk model logos!)
   logoScale: 1.0,         // user-adjustable 0.6 -> 1.8
   fontScale: 1.0,         // user-adjustable 0.75 -> 1.4
@@ -582,6 +636,7 @@ const state = {
 };
 
 let lastScreenPts = []; // for silky O(N) nearest-neighbor hit testing!
+let lastMobilePts = [], lastMobileSize = [390, 844];
 let lastPad = { t: 74, r: 80, b: 108, l: 74 };
 
 const _mc = document.createElement('canvas').getContext('2d');
@@ -1075,12 +1130,16 @@ function renderTree() {
 
 /* ── MAIN PURE SVG RENDER (Silky 0ms, zero DOM node churn!) ── */
 function renderChart(target, isMobile) {
-  const w = isMobile ? 390 : window.innerWidth;
-  const h = isMobile ? 844 : window.innerHeight;
+  const isLand = isMobile && state.deviceMode === 'mobile-land';
+  const isPort = isMobile && !isLand;
+  const w = isLand ? 844 : (isPort ? 390 : window.innerWidth);
+  const h = isLand ? 390 : (isPort ? 844 : window.innerHeight);
   const showRightAxisPre = (state.pinnedSlugs.size > 0 || !!state.hoverId) && state.xAxis === 'cost';
-  const pad = isMobile
-    ? { t: 108, r: showRightAxisPre ? 72 : 24, b: state.mobileSheetOpen ? 268 : 92, l: 34 }
-    : { t: 74, r: state.rankOpen ? 378 : 80, b: 112, l: 74 };
+  const pad = isLand
+    ? { t: 58, r: showRightAxisPre ? 76 : 24, b: 36, l: 62 }
+    : (isPort
+      ? { t: 108, r: showRightAxisPre ? 72 : 24, b: state.mobileSheetOpen ? 268 : 92, l: 34 }
+      : { t: 74, r: state.rankOpen ? 378 : 80, b: 112, l: 74 });
   if (!isMobile) lastPad = pad;
   const dom = getDomain();
   const pw = w - pad.l - pad.r, ph = h - pad.t - pad.b;
@@ -1294,14 +1353,27 @@ function renderChart(target, isMobile) {
       }
     }
   });
-  if (!isMobile) lastScreenPts = hitPts;
+  if (isLand) {
+    lastMobilePts = hitPts;
+    lastMobileSize = [w, h];
+  } else if (isPort) {
+    lastMobilePts = hitPts;
+    lastMobileSize = [w, h];
+  } else {
+    lastScreenPts = hitPts;
+  }
 
   // Borderless, Box-Free, Tight Inline Labels (NO card frames, NO time clutter in default view!)
   const panelObs = [];
-  if (state.drawer === 'filter' && !isMobile) panelObs.push([12, 54, 336, h - 80]);
-  if (state.drawer === 'hist' && !isMobile) panelObs.push([12, 54, 336, 330]);
-  if (state.drawer === 'tree' && !isMobile) panelObs.push([12, 54, 280, h - 80]);
-  if (state.rankOpen && !isMobile) panelObs.push([w - 310, 54, w - 8, h - 60]);
+  if (isLand && state.mobileSheetOpen) panelObs.push([52, 42, 286, 290]);
+  if (isMobile) {
+    // Skip extra desktop drawer rects
+  } else {
+    if (state.drawer === 'filter') panelObs.push([12, 54, 336, h - 80]);
+    if (state.drawer === 'hist') panelObs.push([12, 54, 336, 330]);
+    if (state.drawer === 'tree') panelObs.push([12, 54, 280, h - 80]);
+    if (state.rankOpen) panelObs.push([w - 310, 54, w - 8, h - 60]);
+  }
 
   const placed = [];
   const drawBareLabel = (x, y, text, bCol, anchor, isBold, op = 1) => {
@@ -1312,7 +1384,7 @@ function renderChart(target, isMobile) {
   // Safe boundary-clamped label placement helper (NEVER lets any name leak outside the chart!)
   const clampBox = (bx, by, tw, th, anchor) => {
     const minX = pad.l + 4, maxX = w - pad.r - tw - 4;
-    const minY = pad.t + 12, maxY = h - pad.b - th - 4;
+    const minY = isLand ? pad.t - 12 : pad.t + 12, maxY = h - pad.b - th - 4;
     const cx = Math.max(minX, Math.min(maxX, bx));
     const cy = Math.max(minY, Math.min(maxY, by));
     const tx = anchor === 'end' ? cx + tw : (anchor === 'middle' ? cx + tw / 2 : cx);
@@ -1347,11 +1419,14 @@ function renderChart(target, isMobile) {
     ordered.forEach(m => {
       const x = xOf(xVal(m)), y = yOf(m.intel);
       const isCur = (activeModel && m.id === activeModel.id) || (isMulti && peakIdsFocus.has(m.id));
-      // On narrow mobile multi-select, only draw peak series labels so clusters never crowd!
-      if (isMobile && isMulti && !isCur) return;
+      // On narrow mobile portrait multi-select, only draw peak series labels so clusters never crowd!
+      if (isPort && isMulti && !isCur) return;
       const eff = shortEffort(m.effort);
-      const txt = isCur ? `${canvasName(m)}${eff?' · '+eff:''}` : (eff || canvasName(m));
-      const fs = (isMobile ? (isCur ? 9.0 : 8.2) : (isCur ? 10.1 : 9.1)) * state.fontScale;
+      const compactPeak = isLand && isMulti
+        ? canvasName(m).replace(/^GPT-\d+(?:\.\d+)?\s+/i, '').replace(/^Gemini\s+/i, '')
+        : `${canvasName(m)}${eff?' · '+eff:''}`;
+      const txt = isCur ? compactPeak : (eff || canvasName(m));
+      const fs = (isPort ? (isCur ? 9.0 : 8.2) : (isLand ? (isCur ? 9.2 : 8.0) : (isCur ? 10.1 : 9.1))) * state.fontScale;
       const tw = measureTextPx(txt, fs, isCur?'700':'600'), th = fs + 2;
       const half = 9 * state.logoScale, gap = half + 5;
       const cands = [
@@ -1401,7 +1476,7 @@ function renderChart(target, isMobile) {
       return (bBoost - aBoost) || (b.intel - a.intel);
     });
 
-    const maxFlagships = isMobile ? 9 : 20;
+    const maxFlagships = isPort ? 9 : (isLand ? 16 : 20);
     let fCount = 0;
 
     for (const m of flagshipOrder) {
@@ -1509,39 +1584,85 @@ function renderChart(target, isMobile) {
       return Object.values(bySlug).sort((a, b) => b.intel - a.intel);
     };
     const mCols = [
-      { name: 'Claude', color: '#cc785c', items: getFams(m => m.creator === 'Anthropic').slice(0, 3) },
-      { name: 'GPT',    color: '#1f1f1f', items: getFams(m => m.creator === 'OpenAI').slice(0, 3) },
-      { name: 'Gemini', color: '#16a34a', items: getFams(m => m.creator === 'Google').slice(0, 3) },
-      { name: '其他',   color: '#475569', items: getFams(m => !['Anthropic','OpenAI','Google'].includes(m.creator) && /kimi|minimax|deepseek/i.test(m.releaseName)).slice(0, 3) },
+      { name: 'Claude', color: '#cc785c', items: getFams(m => m.creator === 'Anthropic').slice(0, isLand ? 4 : 3) },
+      { name: 'GPT',    color: '#1f1f1f', items: getFams(m => m.creator === 'OpenAI').slice(0, isLand ? 4 : 3) },
+      { name: 'Gemini', color: '#16a34a', items: getFams(m => m.creator === 'Google').slice(0, isLand ? 4 : 3) },
+      { name: '其他',   color: '#475569', items: getFams(m => !['Anthropic','OpenAI','Google'].includes(m.creator) && /kimi|minimax|deepseek/i.test(m.releaseName)).slice(0, isLand ? 4 : 3) },
     ];
     const selCnt = state.pinnedSlugs.size;
-    const sheetGrid = state.mobileSheetOpen ? `<div class="m-sheet-grid">${mCols.map(col => `
+    const gridInner = `<div class="qj-grid">${mCols.map(col => `
       <div class="qj-col">
         <div class="qj-col-hd" style="color:${col.color};"><i style="background:${col.color};"></i>${col.name}</div>
         ${col.items.map(m => {
           const s = m.releaseSlug, act = state.pinnedSlugs.has(s), mc = brandColor(m);
           return `<button class="qj-pill ${act?'active':''}" data-mqj="${s}" style="color:${act?'#fff':mc};"><span>${esc(shortMatrixName(m, col.name))}</span><span class="sc">${m.intel.toFixed(0)}</span></button>`;
         }).join('')}
-      </div>`).join('')}</div>` : '';
+      </div>`).join('')}</div>`;
+
     target.className = 'canvas-root';
-    target.innerHTML = `${svg}
-      <div class="apple-m-top">
-        <div class="apple-m-pill glass"><span style="width:8px;height:8px;border-radius:50%;background:linear-gradient(145deg,#0071e3,#5ac8fa);"></span><strong style="font-size:12.5px;">BetterAA</strong></div>
-        <div class="apple-seg glass"><button data-act="nstyle" data-val="dot" class="${state.nodeStyle==='dot'?'active':''}">圆点</button><button data-act="nstyle" data-val="logo" class="${state.nodeStyle==='logo'?'active':''}">Logo</button></div>
-      </div>
-      <div class="apple-m-sheet">
-        <div class="m-sheet-hd">
-          <div style="font-size:11px;font-weight:620;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-            <span style="color:${isMulti?'#0071e3':(activeModel?brandColor(activeModel):'#1d1d1f')};">${isMulti?`对比中 · ${focusGroups.length} 系列`:(activeModel?`${esc(cleanName(activeModel))} · ${fmtTimeShort(activeModel.time)}`:'轻点散点或展开对比')}</span>
+    if (isLand) {
+      const popHtml = state.mobileSheetOpen ? `<div class="apple-ml-pop">
+        <div class="qj-hd">
+          <span style="font-size:9.5px;font-weight:680;color:#1d1d1f;">家族对比 · 可多选</span>
+          <div style="display:flex;gap:4px;">
+            ${selCnt?`<button class="qj-mini-btn clr" id="mClr">清空</button>`:''}
+            <button class="qj-mini-btn" id="mSheetClose">收起</button>
           </div>
-          <div style="display:flex;gap:4px;flex-shrink:0;">
-            ${selCnt?`<button class="m-sheet-btn" id="mClr">清空</button>`:''}
-            <button class="m-sheet-btn ${state.mobileSheetOpen?'active':''}" id="mSheetToggle">${state.mobileSheetOpen?'收起 ▾':'家族对比 ▴'}</button>
+        </div>${gridInner}</div>` : '';
+      const statusHtml = (isMulti || activeModel)
+        ? `<div class="apple-ml-status">
+            ${isMulti
+              ? focusGroups.map(g => `<span style="display:inline-flex;align-items:center;gap:3px;color:${brandColor(g[0])};"><i style="width:5px;height:5px;border-radius:50%;background:${brandColor(g[0])};display:inline-block;"></i>${esc(canvasName(g[0]).replace(/^GPT-\d+(?:\.\d+)?\s+/i,'').replace(/^Gemini\s+/i,''))}</span>`).join('')
+              : `<span style="color:${brandColor(activeModel)};">${esc(canvasName(activeModel))} · ${activeModel.intel.toFixed(1)} · ${fmtCost(activeModel.cost)} · ${fmtTimeShort(activeModel.time)}</span>`}
+            ${selCnt?`<button class="hw-x" id="mClrBot" title="清空">×</button>`:''}
+          </div>` : '';
+      target.innerHTML = `${svg}
+        <div class="apple-ml-top">
+          <div class="apple-ml-grp">
+            <div class="apple-ml-pill glass"><span style="width:7px;height:7px;border-radius:50%;background:linear-gradient(145deg,#0071e3,#5ac8fa);"></span>BetterAA <span style="font-size:9px;color:#6e6e73;font-weight:600;">${list.length}</span></div>
+            <button class="apple-ml-btn ${state.mobileSheetOpen?'active':''}" id="mSheetToggle">家族对比${selCnt?` (${selCnt})`:''} ${state.mobileSheetOpen?'▴':'▾'}</button>
+            ${statusHtml}
+          </div>
+          <div class="apple-ml-grp">
+            <div class="apple-seg glass"><button data-act="nstyle" data-val="dot" class="${state.nodeStyle==='dot'?'active':''}">圆点</button><button data-act="nstyle" data-val="logo" class="${state.nodeStyle==='logo'?'active':''}">Logo</button></div>
+            <div class="apple-seg glass"><button data-act="tscale" data-val="linear" class="${state.timeScale==='linear'?'active':''}">线性</button><button data-act="tscale" data-val="log" class="${state.timeScale==='log'?'active':''}">对数</button></div>
+            <button class="apple-ml-btn" id="mToPort" title="切换至手机竖屏">↻ 竖屏</button>
           </div>
         </div>
-        ${sheetGrid}
-      </div>`;
-    target.querySelectorAll('[data-act="nstyle"]').forEach(b => b.onclick = () => { state.nodeStyle = b.getAttribute('data-val'); renderBottomDock(); renderCanvasOnly(); });
+        ${popHtml}`;
+      const mtp = target.querySelector('#mToPort');
+      if (mtp) mtp.onclick = e => { e.stopPropagation(); state.deviceMode = 'mobile-port'; render(); };
+      const mcb = target.querySelector('#mClrBot');
+      if (mcb) mcb.onclick = e => { e.stopPropagation(); state.pinnedSlugs.clear(); renderCanvasOnly(); };
+      const msc = target.querySelector('#mSheetClose');
+      if (msc) msc.onclick = e => { e.stopPropagation(); state.mobileSheetOpen = false; renderCanvasOnly(); };
+      target.querySelectorAll('[data-act="tscale"]').forEach(b => b.onclick = e => { e.stopPropagation(); state.timeScale = b.getAttribute('data-val'); renderBottomDock(); renderCanvasOnly(); });
+    } else {
+      const sheetGrid = state.mobileSheetOpen ? `<div class="m-sheet-grid" style="display:block;">${gridInner}</div>` : '';
+      target.innerHTML = `${svg}
+        <div class="apple-m-top">
+          <div class="apple-m-pill glass"><span style="width:8px;height:8px;border-radius:50%;background:linear-gradient(145deg,#0071e3,#5ac8fa);"></span><strong style="font-size:12.5px;">BetterAA</strong></div>
+          <div style="display:flex;align-items:center;gap:5px;">
+            <button class="apple-rot-nudge" id="mToLand">↻ 横屏更佳</button>
+            <div class="apple-seg glass"><button data-act="nstyle" data-val="dot" class="${state.nodeStyle==='dot'?'active':''}">圆点</button><button data-act="nstyle" data-val="logo" class="${state.nodeStyle==='logo'?'active':''}">Logo</button></div>
+          </div>
+        </div>
+        <div class="apple-m-sheet">
+          <div class="m-sheet-hd">
+            <div style="font-size:11px;font-weight:620;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+              <span style="color:${isMulti?'#0071e3':(activeModel?brandColor(activeModel):'#1d1d1f')};">${isMulti?`对比中 · ${focusGroups.length} 系列`:(activeModel?`${esc(cleanName(activeModel))} · ${fmtTimeShort(activeModel.time)}`:'轻点散点或展开对比')}</span>
+            </div>
+            <div style="display:flex;gap:4px;flex-shrink:0;">
+              ${selCnt?`<button class="m-sheet-btn" id="mClr">清空</button>`:''}
+              <button class="m-sheet-btn ${state.mobileSheetOpen?'active':''}" id="mSheetToggle">${state.mobileSheetOpen?'收起 ▾':'家族对比 ▴'}</button>
+            </div>
+          </div>
+          ${sheetGrid}
+        </div>`;
+      const mtl = target.querySelector('#mToLand');
+      if (mtl) mtl.onclick = e => { e.stopPropagation(); state.deviceMode = 'mobile-land'; state.mobileSheetOpen = false; render(); };
+    }
+    target.querySelectorAll('[data-act="nstyle"]').forEach(b => b.onclick = e => { e.stopPropagation(); state.nodeStyle = b.getAttribute('data-val'); renderBottomDock(); renderCanvasOnly(); });
     const mst = target.querySelector('#mSheetToggle');
     if (mst) mst.onclick = e => { e.stopPropagation(); state.mobileSheetOpen = !state.mobileSheetOpen; renderCanvasOnly(); };
     const mcl = target.querySelector('#mClr');
@@ -1652,13 +1773,38 @@ function renderCanvasOnly() {
   }
 }
 
+function setupMobileTap() {
+  const mi = document.getElementById('mobileInner');
+  if (!mi) return;
+  mi.addEventListener('click', e => {
+    if (e.target.closest('.apple-ml-top, .apple-ml-pop, .apple-ml-status, .apple-m-top, .apple-m-sheet')) return;
+    const rect = mi.getBoundingClientRect();
+    const [vw, vh] = lastMobileSize;
+    const mx = ((e.clientX - rect.left) / rect.width) * vw;
+    const my = ((e.clientY - rect.top) / rect.height) * vh;
+    let best = null, bestD = 26;
+    for (const p of lastMobilePts) {
+      const d = Math.hypot(p.x - mx, p.y - my);
+      if (d < bestD) { bestD = d; best = p.m; }
+    }
+    if (!best) state.pinnedSlugs.clear();
+    else if (state.pinnedSlugs.size === 1 && state.pinnedSlugs.has(best.releaseSlug)) state.pinnedSlugs.clear();
+    else { state.pinnedSlugs.clear(); state.pinnedSlugs.add(best.releaseSlug); }
+    renderCanvasOnly();
+  });
+}
+
 function render() {
+  state.isMobile = state.deviceMode !== 'desktop';
+  const isLand = state.deviceMode === 'mobile-land';
   document.body.classList.toggle('is-mobile', state.isMobile);
-  document.querySelectorAll('#deviceFab button').forEach(b => b.classList.toggle('active', (b.getAttribute('data-dev') === 'mobile') === state.isMobile));
+  document.body.classList.toggle('is-mobile-land', isLand);
+  document.querySelectorAll('#deviceFab button').forEach(b => b.classList.toggle('active', b.getAttribute('data-dev') === state.deviceMode));
   if (state.isMobile) {
     const mw = document.getElementById('mobileWrap'), mb = document.getElementById('mobileBoard');
-    const s = Math.min(1, (window.innerHeight - 40) / 844, (window.innerWidth - 32) / 390);
-    mw.style.width = Math.round(390 * s) + 'px'; mw.style.height = Math.round(844 * s) + 'px'; mb.style.transform = `scale(${s})`;
+    const vw = isLand ? 844 : 390, vh = isLand ? 390 : 844;
+    const s = Math.min(1.15, (window.innerHeight - 64) / vh, (window.innerWidth - 48) / vw);
+    mw.style.width = Math.round(vw * s) + 'px'; mw.style.height = Math.round(vh * s) + 'px'; mb.style.transform = `scale(${s})`;
   }
   renderBottomDock();
   renderFilterPanel();
@@ -1674,11 +1820,16 @@ document.getElementById('histToggle').onclick = e => { e.stopPropagation(); stat
 document.getElementById('treeToggle').onclick = e => { e.stopPropagation(); state.drawer = state.drawer === 'tree' ? null : 'tree'; render(); };
 document.getElementById('rankToggle').onclick = e => { e.stopPropagation(); state.rankOpen = !state.rankOpen; render(); };
 document.getElementById('globalSearch').addEventListener('input', e => { state.search = e.target.value; renderCanvasOnly(); renderFilterPanel(); });
-document.querySelectorAll('#deviceFab button').forEach(b => b.addEventListener('click', () => { state.isMobile = b.getAttribute('data-dev') === 'mobile'; render(); }));
+document.querySelectorAll('#deviceFab button').forEach(b => b.addEventListener('click', () => {
+  state.deviceMode = b.getAttribute('data-dev');
+  state.mobileSheetOpen = false;
+  render();
+}));
 window.addEventListener('resize', () => render());
 
 attachBrushDrag();
 setupCanvasPointer();
+setupMobileTap();
 requestAnimationFrame(() => render());
 </script>
 </body>
