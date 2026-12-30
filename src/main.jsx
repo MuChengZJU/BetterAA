@@ -1,1073 +1,1018 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Chart } from "./Chart";
-import { Logo } from "./logos";
 import {
-  initial,
-  analyze,
-  axes,
-  effort,
-  fmt,
-  money,
-  uniq,
-  toggle,
-  efforts,
-  configure,
-} from "./core";
-import {
-  ChartScatter,
+  SlidersHorizontal,
   ListOrdered,
-  Bookmark,
+  Info,
+  BarChart3,
+  Share2,
+  Sparkles,
   Sun,
   Moon,
-  Sparkles,
-  Info,
-  ListFilter,
-  Download,
-  ChartNoAxesColumn,
-  ChevronDown,
   Search,
   X,
-  ExternalLink,
-  Check,
-  ArrowUpDown,
-  Copy,
-  Trash2,
-  ArrowUpRight,
   RefreshCw,
-  ImageDown,
-  FileSpreadsheet,
-  Link2,
-  ChevronRight,
+  AlertTriangle,
+  Crosshair,
+  RotateCcw,
+  LayoutGrid,
+  Menu,
+  GitCompare,
+  ArrowLeftRight,
+  Check,
+  ExternalLink,
+  Wallet,
 } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 import "./style.css";
+import { Chart } from "./Chart";
+import { Logo } from "./logos";
+import { FloatingPanel } from "./FloatingPanel";
+import { FilterPanel, FilterFooter, buildFilterChips } from "./panels/FilterPanel";
+import { RankPanel } from "./panels/RankPanel";
+import { DetailPanel } from "./panels/DetailPanel";
+import { AnalysisPanel } from "./panels/AnalysisPanel";
+import { AxisStylePanel, QuickFilterPanel, SharePanel } from "./panels/ToolsPanels";
+import { PricingPanel } from "./panels/PricingPanel";
+import {
+  analyze,
+  configure,
+  currencySymbol,
+  initial,
+  isCostAxis,
+  presets,
+  select,
+  toggle,
+  uniq,
+} from "./core";
+import {
+  DEFAULT_PROFILE,
+  MODE_LABELS,
+  applyPricing,
+  candidatePool,
+  cloneProfile,
+  summarizePricing,
+} from "./pricing";
+import { decodeShareState } from "./exportUtils";
+import {
+  formatFullTime,
+  formatSnapshotTime,
+  useDataLoader,
+} from "./useDataLoader";
 
-const title = {
-  filters: "筛选模型",
-  settings: "图表设置",
-  info: "数据与计算口径",
-  save: "保存视图",
-  saved: "已保存的视图",
-  export: "导出与分享",
-  ai: "AI 助手",
-  detail: "配置详情",
+const SNAP_KEY = "betteraa.localSnapshots.v1";
+const PROFILE_KEY = "betteraa.profile.v1";
+
+function readStoredProfile() {
+  try {
+    const obj = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
+    if (obj && obj.version === 1 && typeof obj.currency === "string" && Array.isArray(obj.plans) && obj.plans.length <= 3) {
+      return { ...cloneProfile(DEFAULT_PROFILE), ...obj };
+    }
+  } catch { /* ignore */ }
+  return cloneProfile(DEFAULT_PROFILE);
+}
+
+function storeProfile(profile) {
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch { /* private mode */ }
+}
+
+const FILTER_KEYS = [
+  "providers", "families", "subFamilies", "models", "efforts", "modelEfforts",
+  "hidden", "query", "minScore", "maxCost", "maxTime", "only", "open", "latestOnly",
+];
+
+const PANEL_META = {
+  filter: { title: "分层筛选", icon: SlidersHorizontal, width: 410 },
+  rank: { title: "配置榜单", icon: ListOrdered, width: 430 },
+  detail: { title: "型号详情与档位对比", icon: Crosshair, width: 470 },
+  analysis: { title: "数据分析", icon: BarChart3, width: 440 },
+  style: { title: "坐标轴与连线样式", icon: ArrowLeftRight, width: 410 },
+  share: { title: "视图、分享与导出", icon: Share2, width: 420 },
+  pricing: { title: "我的套餐与计价", icon: Wallet, width: 520 },
+  ai: { title: "快捷筛选", icon: Sparkles, width: 440 },
+  info: { title: "数据来源与计算口径", icon: Info, width: 430 },
+  menu: { title: "更多工具", icon: Menu, width: 360 },
 };
-function download(name, type, data) {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([data], { type }));
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+
+function readSnapshots() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(SNAP_KEY) || "[]");
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
 }
-function exportSvg() {
-  const svg = document.querySelector("#scatter"),
-    clone = svg.cloneNode(true),
-    style = getComputedStyle(svg);
-  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-  clone.style.backgroundColor = style.getPropertyValue("--surface");
-  const xml = new XMLSerializer()
-    .serializeToString(clone)
-    .replace(/var\((--\w+)\)/g, (_, v) => style.getPropertyValue(v));
-  download("AA-Lens.svg", "image/svg+xml", xml);
+
+function storeSnapshots(list) {
+  try {
+    localStorage.setItem(SNAP_KEY, JSON.stringify(list.slice(0, 12)));
+  } catch {
+    // Quota exceeded or private mode: keep in memory only.
+  }
 }
-function csv(models) {
-  const rows = [
-    [
-      "模型",
-      "厂商",
-      "系列",
-      "型号",
-      "思考档位",
-      "智能指数",
-      "单任务费用 USD",
-      "单任务耗时 秒",
-      "单任务输入 Token",
-      "单任务输出 Token",
-      "思考 Token",
-      "回答 Token",
-      "评测总费用 USD",
-    ],
-    ...models.map((m) => [
-      m.name,
-      m.provider,
-      m.family,
-      m.model,
-      m.effort,
-      m.score,
-      m.cost,
-      m.time,
-      m.inputTokens,
-      m.tokens?.output,
-      m.tokens?.reasoning,
-      m.tokens?.answer,
-      m.evalCost,
-    ]),
-  ];
-  download(
-    "AA-Lens.csv",
-    "text/csv",
-    "\uFEFF" +
-      rows
-        .map((row) =>
-          row
-            .map(
-              (v) =>
-                '"' +
-                (typeof v === "string" && /^[=+@-]/.test(v) ? "'" : "") +
-                String(v ?? "").replaceAll('"', '""') +
-                '"',
-            )
-            .join(","),
-        )
-        .join("\r\n"),
-  );
-}
-function Switch({ checked, onClick, children }) {
-  return (
-    <button
-      role="switch"
-      aria-checked={checked}
-      className="toggleRow"
-      onClick={onClick}
-    >
-      {children}
-      <span className={"switch " + (checked ? "on" : "")} />
-    </button>
-  );
-}
-function Modal({ panel, close, children }) {
-  const ref = useRef();
+
+function App() {
+  const { data, status, source, networkStale, lastError, retry } = useDataLoader();
+  const [theme, setTheme] = useState(() => {
+    try { return localStorage.getItem("betteraa.theme") || "light"; } catch { return "light"; }
+  });
+  const [s, setStateRaw] = useState(() => JSON.parse(JSON.stringify(initial)));
+  const [profile, setProfileState] = useState(readStoredProfile);
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const [externalImport, setExternalImport] = useState(null);
+  const [pricingTab, setPricingTab] = useState(null);
+  const historyRef = useRef([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [hoveredId, setHoveredId] = useState(null);
+  const [compareIds, setCompareIds] = useState([]);
+  const [openSet, setOpenSet] = useState(() => new Set());
+  const [mobilePanel, setMobilePanel] = useState(null);
+  const [detent, setDetent] = useState("half");
+  const [command, setCommand] = useState(null);
+  const [obstacleVersion, setObstacleVersion] = useState(0);
+  const [toast, setToast] = useState("");
+  const [shareNotice, setShareNotice] = useState("");
+  const [snapshots, setSnapshots] = useState(readSnapshots);
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 760);
+  const handledHash = useRef("");
+  const cameraSavedRef = useRef(false);
+  const searchRef = useRef(null);
+  const toastTimer = useRef(null);
+  const tempPlanFallbackRef = useRef(false);
+
+  const models = data?.models || [];
+  const pricedModels = useMemo(() => applyPricing(models, profile), [models, profile]);
+  const candidateModels = useMemo(() => candidatePool(pricedModels), [pricedModels]);
+  const analysis = useMemo(() => analyze(candidateModels, s), [candidateModels, s]);
+  const pricingStats = useMemo(() => summarizePricing(select(pricedModels, s), profile), [pricedModels, s, profile]);
+
   useEffect(() => {
-    const d = ref.current;
-    d.showModal();
-    return () => d.close();
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("betteraa.theme", theme); } catch { /* ignore */ }
+  }, [theme]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setIsMobile(window.innerWidth < 760);
+      setObstacleVersion((v) => v + 1);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
-  return (
-    <dialog
-      ref={ref}
-      onCancel={close}
-      onClick={(e) => {
-        if (e.target === ref.current) close();
-      }}
-    >
-      <div className="sheet">
-        <header>
-          <h2>
-            {panel === "ai" && <Sparkles className="blue" />}
-            {title[panel]}
-          </h2>
-          <button className="icon" title="关闭" onClick={close}>
-            <X />
-          </button>
-        </header>
-        {children}
-      </div>
-    </dialog>
-  );
-}
-function Filters({ s, set, models, close }) {
-  const [d, update] = useState(s),
-    [q, search] = useState("");
-  const patch = (o) => update({ ...d, ...o });
-  const families = uniq(models.map((m) => m.family)),
-    available = models.filter(
-      (m) => !d.families.length || d.families.includes(m.family),
-    );
-  const choices = uniq(available.map((m) => m.model)).filter((n) =>
-    n.toLowerCase().includes(q.toLowerCase()),
-  );
-  const reset = {
-    families: [],
-    efforts: [],
-    models: [],
-    hidden: [],
-    minScore: "",
-    maxCost: "",
-    maxTime: "",
-    query: "",
-    open: false,
-    only: false,
+
+  // Auto-keep a local copy of each distinct daily snapshot so future visits can diff real history.
+  useEffect(() => {
+    if (!data?.updated || !Array.isArray(data.models)) return;
+    setSnapshots((prev) => {
+      if (prev.some((x) => x.updated === data.updated)) return prev;
+      const entry = {
+        id: data.updated,
+        updated: data.updated,
+        version: data.version,
+        modelsCount: data.models.length,
+        savedAt: Date.now(),
+        snapshot: { updated: data.updated, version: data.version, models: data.models },
+      };
+      const next = [entry, ...prev.filter((x) => x.id !== entry.id)].slice(0, 12);
+      storeSnapshots(next);
+      return next;
+    });
+  }, [data]);
+
+  const bumpObstacles = useCallback(() => {
+    requestAnimationFrame(() => setObstacleVersion((v) => v + 1));
+    setTimeout(() => setObstacleVersion((v) => v + 1), 80);
+  }, []);
+
+  const notify = useCallback((msg) => {
+    setToast(msg);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(""), 2800);
+  }, []);
+
+  const setS = useCallback((patch, opts = {}) => {
+    setStateRaw((prev) => {
+      const nextPatch = typeof patch === "function" ? patch(prev) : patch;
+      const merged = { ...prev, ...nextPatch };
+      if (!opts.noHistory) {
+        historyRef.current = [...historyRef.current.slice(-29), { s: prev, profile: profileRef.current }];
+      }
+      return merged;
+    });
+  }, []);
+
+  const applyProfile = useCallback((nextProfile, nextS, opts = {}) => {
+    tempPlanFallbackRef.current = false;
+    const cleanProfile = cloneProfile(nextProfile);
+    historyRef.current = [...historyRef.current.slice(-29), { s, profile }];
+    setStateRaw({ ...nextS });
+    setProfileState(cleanProfile);
+    profileRef.current = cleanProfile;
+    if (opts.persist !== false) storeProfile(cleanProfile);
+    if (opts.label) notify(opts.label);
+  }, [s, profile, notify]);
+
+  const changePricingMode = useCallback((mode) => {
+    tempPlanFallbackRef.current = false;
+    const nextProfile = { ...cloneProfile(profile), pricing: mode };
+    const nextS = { ...s };
+    let conflictNote = "";
+    if (mode === "api" && isCostAxis(nextS.x) && isCostAxis(nextS.y)) {
+      if (nextS.x === "cost") nextS.y = "score";
+      else if (nextS.y === "cost") nextS.x = "score";
+      else nextS.y = "score";
+      conflictNote = "；当前费用与 API 原价口径重复，另一轴已切为智能指数";
+    }
+    historyRef.current = [...historyRef.current.slice(-29), { s, profile }];
+    setStateRaw(nextS);
+    setProfileState(nextProfile);
+    profileRef.current = nextProfile;
+    storeProfile(nextProfile);
+    notify(`已切换为${MODE_LABELS[mode]}：预算阈值与当前费用单位现按 ${nextProfile.currency}/任务 计算${conflictNote}`);
+  }, [s, profile, notify]);
+
+  const changeUnmatched = useCallback((unmatched) => {
+    tempPlanFallbackRef.current = false;
+    const next = { ...cloneProfile(profile), unmatched };
+    historyRef.current = [...historyRef.current.slice(-29), { s, profile }];
+    setProfileState(next);
+    profileRef.current = next;
+    storeProfile(next);
+    notify(unmatched === "hide" ? "未配套餐模型已隐藏：已从图、榜单、推荐、前沿、计数与 CSV 剔除" : "未配套餐模型已恢复按 API 原价显示");
+  }, [s, profile, notify]);
+
+  const undo = useCallback(() => {
+    const prev = historyRef.current.pop();
+    if (prev) {
+      const prevS = prev.s || prev;
+      const prevP = prev.profile || profileRef.current;
+      tempPlanFallbackRef.current = false;
+      profileRef.current = prevP;
+      setStateRaw(prevS);
+      setProfileState(prevP);
+      storeProfile(prevP);
+      notify("已撤销上次筛选/套餐变更");
+    } else {
+      notify("没有可撤销的变更记录");
+    }
+  }, [notify]);
+
+  const clearFilters = useCallback((resetViewToo = false) => {
+    const keep = {};
+    for (const [k, v] of Object.entries(s)) {
+      if (!FILTER_KEYS.includes(k) && !(resetViewToo && ["x", "y", "log"].includes(k))) keep[k] = v;
+    }
+    setS({ ...JSON.parse(JSON.stringify(initial)), ...keep });
+  }, [s, setS]);
+
+  const isOpen = (key) => (isMobile ? mobilePanel === key : openSet.has(key));
+
+  const openPanel = (key, opts = {}) => {
+    if (isMobile) {
+      setMobilePanel(key);
+      setDetent(opts.detent || (key === "pricing" ? "full" : "half"));
+      if (key === "menu") setDetent("half");
+      bumpObstacles();
+    } else {
+      setOpenSet((prev) => new Set([...prev, key]));
+      bumpObstacles();
+    }
   };
-  return (
-    <>
-      <div className="body">
-        <h3>
-          模型系列 <small>可多选，留空表示全部</small>
-        </h3>
-        <div className="chips">
-          {families.map((f) => (
-            <button
-              className={d.families.includes(f) ? "chosen" : ""}
-              key={f}
-              onClick={() => {
-                const next = toggle(d.families, f);
-                patch({
-                  families: next,
-                  hidden: [],
-                  models: d.models.filter(
-                    (n) =>
-                      !next.length ||
-                      models.some(
-                        (m) => m.model === n && next.includes(m.family),
-                      ),
-                  ),
-                });
-              }}
-            >
-              <Logo family={f} />
-              {f}
+
+  const closePanel = (key) => {
+    if (isMobile) {
+      if (mobilePanel === key) setMobilePanel(null);
+    } else {
+      setOpenSet((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
+    }
+    bumpObstacles();
+    const remainingMobile = mobilePanel && mobilePanel !== key;
+    const remainingDesktop = [...openSet].filter((k) => k !== key);
+    if (!remainingMobile && !remainingDesktop.length && cameraSavedRef.current) {
+      cameraSavedRef.current = false;
+      issueCommand({ type: "restore" });
+    }
+  };
+
+  const togglePanel = (key) => {
+    if (isMobile && mobilePanel === "menu" && key !== "menu") {
+      setMobilePanel(null);
+    }
+    if (isOpen(key)) closePanel(key);
+    else openPanel(key);
+  };
+
+  const closeAllPanels = useCallback(() => {
+    setMobilePanel(null);
+    setOpenSet(new Set());
+    bumpObstacles();
+    if (cameraSavedRef.current) {
+      cameraSavedRef.current = false;
+      setCommand({ type: "restore", nonce: Date.now() + Math.random() });
+    }
+  }, [bumpObstacles]);
+
+  const issueCommand = (cmd) => setCommand({ ...cmd, nonce: Date.now() + Math.random() });
+
+  // Apply share link hash once snapshot models are available.
+  useEffect(() => {
+    if (!models.length) return;
+    const hash = window.location.hash || "";
+    if (!hash || hash === handledHash.current) return;
+    try {
+      const decoded = decodeShareState(hash, models);
+      if (!decoded) return;
+      handledHash.current = hash;
+      if (decoded.usesPlan) {
+        const tempProfile = { ...cloneProfile(profileRef.current), currency: "USD", usdToCurrency: 1, pricing: "api", unmatched: "api" };
+        tempPlanFallbackRef.current = true;
+        profileRef.current = tempProfile;
+        setProfileState(tempProfile);
+        setStateRaw({ ...decoded.s, maxCost: "" });
+        setShareNotice("该分享链接依赖发送方本地套餐：已暂按 API 原价（USD）显示并暂停原套餐费用预算阈值，不会改动你本机已存套餐。如需复现对方实付费用，请让对方在「我的套餐 → 导出配置」单独发送完整配置文件后导入。");
+      } else {
+        if (tempPlanFallbackRef.current) {
+          const stored = readStoredProfile();
+          tempPlanFallbackRef.current = false;
+          profileRef.current = stored;
+          setProfileState(stored);
+        }
+        setS(decoded.s);
+      }
+      if (decoded.selectedId && models.some((m) => m.id === decoded.selectedId)) {
+        setSelectedId(decoded.selectedId);
+        setTimeout(() => issueCommand({ type: "ensureVisible", id: decoded.selectedId }), 150);
+      }
+      if (!decoded.usesPlan && decoded.updated) {
+        if (decoded.updated !== data.updated) {
+          setShareNotice(`该分享链接创建于快照 ${formatFullTime(decoded.updated)}，当前接口快照为 ${formatFullTime(data.updated)}。已跟随最新数据打开，筛选与轴配置保持一致（历史数值不承诺还原）。`);
+        } else {
+          setShareNotice(`已载入分享视图，快照日期一致：${formatFullTime(data.updated)}。`);
+        }
+      } else if (!decoded.usesPlan) {
+        setShareNotice("已载入分享视图，默认跟随当前最新数据。");
+      }
+    } catch (e) {
+      setShareNotice("分享链接解析失败：" + (e.message || "格式无效") + "，已保留默认视图。");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models.length > 0, data?.updated]);
+
+  // Global keyboard shortcuts: Esc closes, '/' focuses search, 'f' filters, 'r' rank.
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = document.activeElement?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+      if (e.key === "Escape") {
+        if (isMobile && mobilePanel) closeAllPanels();
+        else if (openSet.size) closeAllPanels();
+      } else if (!typing && e.key === "/") {
+        e.preventDefault();
+        searchRef.current?.focus();
+      } else if (!typing && (e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        togglePanel("filter");
+      } else if (!typing && (e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        togglePanel("rank");
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const handleSelect = (id, opts = {}) => {
+    setSelectedId(id);
+    if (!opts.quiet) {
+      if (isMobile) {
+        setMobilePanel("detail");
+        setDetent("half");
+        bumpObstacles();
+        setTimeout(() => issueCommand({ type: "ensureVisible", id }), 90);
+      } else {
+        setOpenSet((prev) => new Set([...prev, "detail"]));
+        bumpObstacles();
+        setTimeout(() => issueCommand({ type: "ensureVisible", id }), 60);
+      }
+    }
+  };
+
+  const locateModel = (id, focus = false) => {
+    const m = models.find((x) => x.id === id);
+    if (!m) return;
+    // If currently filtered out, still locate on chart via reference context or clear blocking filters only on request.
+    issueCommand({ type: focus ? "locate" : "ensureVisible", id, boost: focus ? 1.8 : 1 });
+  };
+
+  const togglePin = (id) => {
+    setS({ pinned: toggle(s.pinned, id) }, { noHistory: true });
+  };
+
+  const toggleCompare = (id) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 6) {
+        notify("并排对比最多同时比较 6 个配置");
+        return prev;
+      }
+      return [...prev, id];
+    });
+  };
+
+  const selectedModel = useMemo(
+    () => pricedModels.find((m) => m.id === selectedId) || null,
+    [pricedModels, selectedId],
+  );
+
+  const activeChips = useMemo(() => buildFilterChips(s, candidateModels, profile.currency), [s, candidateModels, profile.currency]);
+  const activeFilterCount = activeChips.length;
+
+  const applyPreset = (key) => {
+    setS(presets(models, key));
+    setSelectedId(null);
+    issueCommand({ type: "reset" });
+    notify({ all: "已切换：全量浏览", frontier: "已切换：仅前沿", gpt: "已切换：GPT 全系列全档位", budget: `已切换：预算内最优（≤${currencySymbol(profile.currency)}1 · ≤10分钟 · ≥40分）` }[key]);
+  };
+
+  const stale = data?.sync === "stale";
+  const is4k = typeof window !== "undefined" && window.innerWidth >= 2500;
+
+  const panelContent = (key) => {
+    switch (key) {
+      case "filter":
+        return (
+          <FilterPanel
+            s={s}
+            setS={setS}
+            models={candidateModels}
+            analysis={analysis}
+            resetFilters={() => clearFilters(true)}
+            clearLevelFilters={() => clearFilters(false)}
+            currency={profile.currency}
+          />
+        );
+      case "rank":
+        return (
+          <RankPanel
+            s={s}
+            setS={setS}
+            analysis={analysis}
+            selectedId={selectedId}
+            onSelect={handleSelect}
+            onLocate={(id) => locateModel(id, false)}
+            onOpenDetail={(id) => { setSelectedId(id); openPanel("detail"); }}
+            compareIds={compareIds}
+            onToggleCompare={toggleCompare}
+            onTogglePin={togglePin}
+            currency={profile.currency}
+            pricing={profile.pricing}
+          />
+        );
+      case "detail":
+        return (
+          <DetailPanel
+            model={selectedModel}
+            allModels={candidateModels}
+            data={data}
+            s={s}
+            setS={setS}
+            onSelect={(id) => setSelectedId(id)}
+            onLocate={(id) => locateModel(id, false)}
+            compareIds={compareIds}
+            onToggleCompare={toggleCompare}
+            onTogglePin={togglePin}
+            currency={profile.currency}
+            pricing={profile.pricing}
+          />
+        );
+      case "analysis":
+        return (
+          <AnalysisPanel
+            models={candidateModels}
+            currency={profile.currency}
+            data={data}
+            s={s}
+            setS={setS}
+            selectedId={selectedId}
+            onSelect={(id) => setSelectedId(id)}
+            onLocate={(id) => locateModel(id, false)}
+            snapshots={snapshots}
+            onSaveSnapshot={() => {
+              const entry = {
+                id: data.updated,
+                updated: data.updated,
+                version: data.version,
+                modelsCount: data.models.length,
+                savedAt: Date.now(),
+                snapshot: { updated: data.updated, version: data.version, models: data.models },
+              };
+              setSnapshots((prev) => {
+                const next = [entry, ...prev.filter((x) => x.id !== entry.id)].slice(0, 12);
+                storeSnapshots(next);
+                return next;
+              });
+            }}
+            onImportSnapshot={(obj) => {
+              const list = Array.isArray(obj) ? obj : obj?.models;
+              if (!Array.isArray(list) || !list.length || !list[0]?.id)
+                throw Error("文件内未找到有效的 models 数组");
+              const updated = obj.updated || new Date().toISOString();
+              const entry = {
+                id: updated + "-" + Date.now(),
+                updated,
+                version: obj.version || "导入",
+                modelsCount: list.length,
+                savedAt: Date.now(),
+                snapshot: { updated, version: obj.version || "导入", models: list },
+              };
+              setSnapshots((prev) => {
+                const next = [entry, ...prev].slice(0, 12);
+                storeSnapshots(next);
+                return next;
+              });
+            }}
+            onDeleteSnapshot={(id) => {
+              setSnapshots((prev) => {
+                const next = prev.filter((x) => x.id !== id);
+                storeSnapshots(next);
+                return next;
+              });
+            }}
+          />
+        );
+      case "style":
+        return <AxisStylePanel s={s} setS={setS} currency={profile.currency} pricing={profile.pricing} notify={notify} />;
+      case "share":
+        return (
+          <SharePanel
+            s={s}
+            setS={setS}
+            allModels={candidateModels}
+            data={data}
+            analysis={analysis}
+            selectedId={selectedId}
+            notify={notify}
+            profile={profile}
+            onOpenPricing={() => openPanel("pricing")}
+            onImportAnyText={(text) => {
+              setExternalImport({ text, nonce: Date.now() + Math.random() });
+              openPanel("pricing");
+            }}
+          />
+        );
+      case "pricing":
+        return (
+          <PricingPanel
+            models={models}
+            pricedModels={pricedModels}
+            profile={profile}
+            s={s}
+            setS={setS}
+            applyProfile={applyProfile}
+            changePricingMode={changePricingMode}
+            changeUnmatched={changeUnmatched}
+            undo={undo}
+            notify={notify}
+            externalImport={externalImport}
+            onExternalImportConsumed={() => setExternalImport(null)}
+            initialTab={pricingTab}
+            onInitialTabConsumed={() => setPricingTab(null)}
+            onPreviewExpand={() => {
+              if (isMobile) {
+                setDetent("full");
+                bumpObstacles();
+              }
+            }}
+          />
+        );
+      case "ai":
+        return <QuickFilterPanel s={s} setS={setS} models={candidateModels} notify={notify} />;
+      case "info":
+        return <InfoContent data={data} source={source} status={status} onRetry={retry} />;
+      case "menu":
+        return (
+          <div className="more-menu-grid">
+            {[
+              ["pricing", "我的套餐", Wallet],
+              ["style", "坐标与线型", ArrowLeftRight],
+              ["ai", "快捷筛选 / AI", Sparkles],
+              ["share", "分享与导出", Share2],
+              ["info", "数据与口径", Info],
+            ].map(([k, label, Icon]) => (
+              <button key={k} className="more-menu-item" onClick={() => { setMobilePanel(k); setDetent("half"); bumpObstacles(); }}>
+                <Icon size={22} />
+                <span>{label}</span>
+              </button>
+            ))}
+            <button className="more-menu-item" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
+              {theme === "dark" ? <Sun size={22} /> : <Moon size={22} />}
+              <span>{theme === "dark" ? "切换浅色" : "切换深色"}</span>
             </button>
-          ))}
-        </div>
-        <h3>
-          具体型号 <small>{d.models.length || "全部"}</small>
-        </h3>
-        <SearchBox value={q} change={search} placeholder="搜索型号" />
-        <div className="modelChecks">
-          {choices.map((n) => (
-            <label key={n}>
-              <input
-                type="checkbox"
-                checked={d.models.includes(n)}
-                onChange={() =>
-                  patch({ models: toggle(d.models, n), hidden: [] })
-                }
-              />
-              {n}
-            </label>
-          ))}
-          {!choices.length && "未找到型号"}
-        </div>
-        <h3>思考强度</h3>
-        <div className="chips">
-          {uniq([...Object.keys(efforts), ...models.map((m) => m.effort)])
-            .filter((k) => models.some((m) => m.effort === k))
-            .map((k) => (
-              <button
-                key={k}
-                className={d.efforts.includes(k) ? "chosen" : ""}
-                onClick={() => patch({ efforts: toggle(d.efforts, k) })}
-              >
-                {efforts[k] || k}
-              </button>
-            ))}
-        </div>
-        <div className="limits">
-          {[
-            ["minScore", "最低指数"],
-            ["maxCost", "费用上限 ($)"],
-            ["maxTime", "耗时上限 (分)"],
-          ].map(([k, v]) => (
-            <label key={k}>
-              {v}
-              <input
-                type="number"
-                min="0"
-                value={d[k]}
-                step="any"
-                placeholder="不限"
-                onChange={(e) => patch({ [k]: e.target.value })}
-              />
-            </label>
-          ))}
-        </div>
-        <Switch checked={d.open} onClick={() => patch({ open: !d.open })}>
-          仅开放权重
-        </Switch>
-        <Switch checked={d.only} onClick={() => patch({ only: !d.only })}>
-          仅帕累托前沿
-        </Switch>
-        {(d.query || d.hidden.length > 0) && (
-          <p>已叠加搜索或图例筛选，重置可清除。</p>
-        )}
-      </div>
-      <footer>
-        <button
-          className="btn"
-          onClick={() => {
-            patch(reset);
-            search("");
-          }}
-        >
-          重置
-        </button>
-        <button
-          className="btn primary"
-          onClick={() => {
-            set(d);
-            close();
-          }}
-        >
-          查看 {analyze(models, d).ranked.length} 条配置
-        </button>
-      </footer>
-    </>
-  );
-}
-function SearchBox({ value, change, placeholder = "搜索模型…" }) {
-  return (
-    <label className="search">
-      <Search />
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => change(e.target.value)}
-        placeholder={placeholder}
-      />
-      {value && (
-        <button aria-label="清空搜索" onClick={() => change("")}>
-          <X />
-        </button>
-      )}
-    </label>
-  );
-}
-function Settings({ s, set }) {
-  return (
-    <div className="body">
-      {["line", "labels"].map((k, i) => (
-        <React.Fragment key={k}>
-          <h3>{i ? "标签密度" : "前沿线样式"}</h3>
-          <div className="chips">
-            {(i
-              ? ["智能", "密集", "关闭"]
-              : ["虚线", "实线", "点线", "隐藏"]
-            ).map((v) => (
-              <button
-                key={v}
-                className={s[k] === v ? "chosen" : ""}
-                onClick={() => set({ [k]: v })}
-              >
-                {v}
-              </button>
-            ))}
+            <button className="more-menu-item" onClick={() => { setMobilePanel(null); issueCommand({ type: "reset" }); }}>
+              <RotateCcw size={22} />
+              <span>还原全图</span>
+            </button>
           </div>
-        </React.Fragment>
-      ))}
-      <h3>
-        连线不透明度 <small>{s.opacity}%</small>
-      </h3>
-      <input
-        type="range"
-        min="5"
-        max="100"
-        value={s.opacity}
-        onChange={(e) => set({ opacity: +e.target.value })}
-      />
-      <Switch
-        checked={s.connections}
-        onClick={() => set({ connections: !s.connections })}
-      >
-        连接同型号的不同档位
-      </Switch>
-      <Switch checked={s.only} onClick={() => set({ only: !s.only })}>
-        仅显示前沿配置
-      </Switch>
-      <p>
-        按横坐标连接同型号配置。智能标签优先展示前沿和不同型号，密集模式保留更多档位。
-      </p>
-    </div>
-  );
-}
-function Assistant({ models, s, analysis, set, close, copy }) {
-  const [q, write] = useState(""),
-    [error, fail] = useState("");
-  const all = analysis.ranked,
-    top = all.reduce((a, b) => (a?.score >= b.score ? a : b), null);
-  const cheap = all
-    .filter((m) => m.cost > 0 && m.score >= top.score * 0.9)
-    .sort((a, b) => a.cost - b.cost)[0];
-  const prompt =
-    "请分析 AA 模型配置，按我的目标推荐选择并解释权衡。请最后单独输出可粘贴的 JSON 视图。当前配置为 " +
-    JSON.stringify(s) +
-    "。x/y 选不同的 cost、time、score；families、models、efforts 数组用原值，空数组为全部；maxCost 单位美元，maxTime 单位分钟，minScore 为最低分，空字符串不限。only 表示只看前沿。数据列依次为系列、型号、档位、分数、美元、秒，null 为缺失。\n" +
-    JSON.stringify(
-      all.map((m) => [m.family, m.model, m.effort, m.score, m.cost, m.time]),
+        );
+      default:
+        return null;
+    }
+  };
+
+  const panelPreferred = (key) => {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    if (key === "filter") return { x: 20, y: 132 };
+    if (key === "rank") return { x: W - 446, y: 80 };
+    if (key === "detail") return { x: W - 500, y: 82 };
+    if (key === "analysis") return { x: Math.round(W * 0.5 - 220), y: 100 };
+    return { x: W - (PANEL_META[key]?.width || 400) - 24, y: 90 };
+  };
+
+  if (status === "loading" && !data) {
+    return (
+      <div className={"boot-screen " + theme} data-theme={theme}>
+        <div className="boot-mark"><Logo family="GPT" size={38} /></div>
+        <h1>BetterAA · AA Lens</h1>
+        <p>正在从同源接口读取最新模型快照…</p>
+      </div>
     );
+  }
+
+  if (status === "error" && !data) {
+    return (
+      <div className="boot-screen error-screen" data-theme={theme}>
+        <AlertTriangle size={36} />
+        <h1>模型数据读取失败</h1>
+        <p>无法获取同源 <code>/models.json</code>：{lastError || "网络异常"}。不会触发任何抓取任务。</p>
+        <button className="btn primary" onClick={retry}><RefreshCw size={15} /> 重新加载数据</button>
+      </div>
+    );
+  }
+
   return (
-    <div className="body">
-      <h3>当前视图 · 本地分析</h3>
-      {top ? (
-        <div className="insight">
-          {top.model} ({effort(top)}) 以 <b>{fmt("score", top.score)}</b>{" "}
-          分领先。
-          {cheap && (
+    <div className="app-shell" data-theme={theme}>
+      <Chart
+        s={s}
+        set={(patch) => setS(patch, { noHistory: true })}
+        models={candidateModels}
+        analysis={analysis}
+        selectedId={selectedId}
+        hoveredId={hoveredId}
+        onSelect={handleSelect}
+        onOpenDetail={(id) => { setSelectedId(id); openPanel("detail"); }}
+        onHover={setHoveredId}
+        compareIds={compareIds}
+        command={command}
+        obstacleVersion={`${obstacleVersion}:${mobilePanel || ""}:${detent}:${openSet.size}`}
+        dataVersion={data?.version || ""}
+        dark={theme === "dark"}
+        onResetFilters={() => { clearFilters(true); issueCommand({ type: "reset" }); }}
+        onUndo={undo}
+        currency={profile.currency}
+        pricing={profile.pricing}
+        pricingStats={pricingStats}
+        onOpenPricing={() => openPanel("pricing")}
+      />
+
+      {/* Top-left brand, search and presets */}
+      <div className="top-left-cluster" data-obstacle="topLeft">
+        <div className="brand-bar glass-card">
+          <div className="brand-lockup" onClick={() => applyPreset("all")} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && applyPreset("all")} title="BetterAA · 返回全量视图">
+            <span className="brand-glyph">AA</span>
+            <span className="brand-text">
+              <b>BetterAA</b>
+              {!isMobile && <small>AA Lens 画布</small>}
+            </span>
+            {!isMobile && data?.version && <span className="ver-chip">v{data.version}</span>}
+          </div>
+          <div className="search-box">
+            <Search size={15} />
+            <input
+              ref={searchRef}
+              value={s.query}
+              onChange={(e) => setS({ query: e.target.value }, { noHistory: true })}
+              placeholder={isMobile ? "搜索型号…" : "搜索型号、厂商、系列…（/）"}
+              aria-label="全局型号搜索"
+            />
+            {s.query && <button className="icon-btn tiny" onClick={() => setS({ query: "" }, { noHistory: true })} aria-label="清空搜索"><X size={14} /></button>}
+          </div>
+          {isMobile && (
+            <button className="m-share-btn" onClick={() => openPanel("share")} aria-label="打开分享导出" title="分享与导出">
+              <Share2 size={17} />
+            </button>
+          )}
+        </div>
+
+        <div className="preset-strip glass-card" data-obstacle="presetStrip" role="group" aria-label="视图预设">
+          {[
+            ["all", "全量"],
+            ["frontier", "仅前沿"],
+            ["gpt", "GPT 全档位"],
+            ["budget", `预算 ≤${currencySymbol(profile.currency)}1`],
+          ].map(([k, label]) => {
+            const active = isPresetActive(s, k);
+            return (
+              <button key={k} className={active ? "active" : ""} onClick={() => applyPreset(k)}>{label}</button>
+            );
+          })}
+          {isMobile && (
+            <button className={"plan-strip-btn" + (profile.pricing !== "api" ? " active" : "")} onClick={() => openPanel("pricing")} aria-label="打开我的套餐">
+              <Wallet size={12} /> 套餐
+            </button>
+          )}
+          {!isMobile && (
             <>
-              达到最高分 90% 的配置中，正费用最低的是 {cheap.model} (
-              {effort(cheap)})，每任务 <b>{money(cheap.cost)}</b>，耗时{" "}
-              {fmt("time", cheap.time)}。
+              <span className="strip-divider" />
+              <button className={"swap-inline" + (s.log ? " active-log" : "")} onClick={() => setS({ log: !s.log })} title="切换费用对数/线性">
+                费用{s.log ? "对数" : "线性"}
+              </button>
+              <button className="swap-inline" onClick={() => setS({ x: s.y, y: s.x })} title="交换横纵轴">
+                <ArrowLeftRight size={13} /> 换轴
+              </button>
             </>
           )}
         </div>
-      ) : (
-        <p>没有符合条件的配置。</p>
-      )}
-      <h3>快速配置</h3>
-      <p>
-        用本地规则匹配系列、型号、档位、费用上限、耗时上限和最低分。新配置从默认视图开始。
-      </p>
-      <div className="chips">
-        {[
-          "GPT 和 Claude，High",
-          "费用不超过 $1，得分至少 40",
-          "Gemini 耗时 10 分钟以内",
-          "只看帕累托前沿",
-        ].map((x) => (
-          <button key={x} onClick={() => write(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-      <textarea
-        rows="4"
-        value={q}
-        onChange={(e) => write(e.target.value)}
-        placeholder="输入条件，或粘贴 AI 返回的视图 JSON"
-      />
-      {error && <p role="alert">{error}</p>}
-      <button
-        disabled={!q.trim()}
-        className="btn primary block"
-        onClick={() => {
-          try {
-            set(configure(q, models));
-            close();
-          } catch (e) {
-            fail(e.message);
-          }
-        }}
-      >
-        应用配置
-      </button>
-      <h3>交给外部 AI 分析</h3>
-      <p>
-        复制当前 {all.length} 条数据和配置说明，发给你使用的 AI。把返回的 JSON
-        粘贴到上方即可。本站不会自动发送数据。
-      </p>
-      <button className="btn block" onClick={() => copy(prompt)}>
-        <Copy />
-        复制分析提示词和数据
-      </button>
-    </div>
-  );
-}
-function Ranking({ s, set, analysis, active, hover, detail, table, reset }) {
-  const { ranked, edge } = analysis;
-  const scroll = useRef(null);
-  useEffect(() => {
-    scroll.current.scrollTop = 0;
-  }, [s]);
-  useEffect(() => {
-    if (active && !scroll.current.matches(":hover")) {
-      const box = scroll.current,
-        row = box.querySelector(".highlight");
-      if (!row) return;
-      if (
-        row.offsetTop < box.scrollTop ||
-        row.offsetTop + row.offsetHeight > box.scrollTop + box.clientHeight
-      )
-        box.scrollTop =
-          row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
-    }
-  }, [active]);
-  return (
-    <section className={"rank card " + (table ? "table" : "")}>
-      <div className="rankTitle">
-        <h2>
-          <ChartNoAxesColumn className="blue" strokeWidth={2.7} />
-          {table ? "全部配置" : "模型排名"}
-        </h2>
-        <label className="sort">
-          <select
-            aria-label="排名依据"
-            value={s.sort}
-            onChange={(e) => set({ sort: e.target.value })}
-          >
-            {Object.entries(axes).map(([k, v]) => (
-              <option value={k} key={k}>
-                {v}
-              </option>
+
+        {activeChips.length > 0 && !isMobile && (
+          <div className="active-chips-bar glass-card" data-obstacle="activeChips">
+            {activeChips.slice(0, 7).map((c) => (
+              <button key={c.key} className="filter-chip-x" onClick={() => setS(c.patch)} title="移除此条件">
+                <span className="ellipsis">{c.label}</span> <X size={12} />
+              </button>
             ))}
-          </select>
-          <ChevronDown />
-        </label>
-      </div>
-      <SearchBox value={s.query} change={(query) => set({ query })} />
-      {table && (
-        <div className="row headrow">
-          <span>#</span>
-          <span>模型 / 思考强度</span>
-          {["score", "cost", "time"].map((k) => (
-            <button
-              key={k}
-              className={s.sort === k ? "blue" : ""}
-              onClick={() => set({ sort: k })}
-            >
-              {axes[k]}
-              <ArrowUpDown />
-            </button>
-          ))}
-          <span className="extra">开放权重</span>
-        </div>
-      )}
-      <div className="rows" ref={scroll} onMouseLeave={() => hover(null)}>
-        {ranked.map((m, i) => (
-          <button
-            key={m.id}
-            className={"row " + (active === m.id ? "highlight" : "")}
-            onMouseEnter={() => hover(m.id)}
-            onFocus={() => hover(m.id)}
-            onBlur={() => hover(null)}
-            onClick={() => detail(m)}
-          >
-            <span className="number">{i + 1}</span>
-            <div className="name">
-              <Logo family={m.family} />
-              <div>
-                <strong>{m.model}</strong>
-                <div className="sub">
-                  <span>{effort(m)}</span>
-                  {!table && (
-                    <>
-                      {" "}
-                      <i />{" "}
-                      {s.sort === "cost"
-                        ? fmt("score", m.score) + " 分"
-                        : money(m.cost)}
-                    </>
-                  )}
-                  {table && edge.includes(m) && <small>前沿</small>}
-                </div>
-              </div>
-            </div>
-            {(table ? ["score", "cost", "time"] : [s.sort]).map((k) => (
-              <b className={s.sort === k ? "sorted" : ""} key={k}>
-                {fmt(k, m[k])}
-              </b>
-            ))}
-            {table && <span className="extra">{m.open ? "是" : "否"}</span>}
-          </button>
-        ))}
-        {!ranked.length && (
-          <div className="empty">
-            没有符合条件的模型<button onClick={reset}>清空筛选</button>
+            {activeChips.length > 7 && <span className="more-chips">+{activeChips.length - 7}</span>}
+            <button className="clear-chips-btn" onClick={() => clearFilters(false)}>清空筛选</button>
           </div>
         )}
       </div>
-      <div className="rankEnd">
-        共 {ranked.length} 条配置
-        <span>
-          {s.sort === "score"
-            ? "得分从高到低"
-            : s.sort === "cost"
-              ? "费用从低到高"
-              : "耗时从短到长"}
-        </span>
-      </div>
-    </section>
-  );
-}
-function syncLabel(data) {
-  const label =
-    data.sync === "stale"
-      ? "更新失败，快照"
-      : data.sync === "refreshing"
-        ? "更新中，快照"
-        : "更新于";
-  const date = new Date(Date.parse(data.updated) + 28800000)
-    .toISOString()
-    .slice(0, 10)
-    .replaceAll("-", ".");
-  return label + " " + date;
-}
-function DataInfo({ data, analysis }) {
-  return (
-    <div className="body">
-      <h3>Artificial Analysis Intelligence Index v{data.version}</h3>
-      <p>
-        同步于 {new Date(data.updated).toLocaleString("zh-CN")}
-        。公开榜单首屏数据中，{data.total} 条配置有 {data.models.length}{" "}
-        条具备本版智能指数。
-        {window.aaSnapshot
-          ? "当前使用离线快照。"
-          : data.schedule === "daily-utc-0"
-            ? "每天北京时间 08:00 自动抓取，失败后于 09:00 和 12:00 重试。数据未更新时展示上次成功的快照。"
-            : "按北京时间每天首次访问时更新，页面保持打开也会跨天检查。失败时保留已验证的快照，一小时后可重试。"}
-      </p>
-      <p>
-        费用为当前价格下加权的单任务美元开销。耗时是各项评测的任务耗时中位数按指数权重加权的结果。可用时补充单任务输入、输出
-        Token 和整套评测总费用。未标明强度的配置保留推理类型。
-      </p>
-      <h3>如何读图</h3>
-      <p>
-        智能指数越高越好，费用和耗时越低越好。如果没有其他配置在两项上都不差且至少一项更优，该点就在前沿。前沿随筛选与坐标轴变化，连线用于指引阅读。
-      </p>
-      <p>
-        当前 {analysis.excluded}{" "}
-        条配置因缺少轴数据或对数轴不接受零值而未绘制。关闭对数刻度可查看零费用点。点按图例可隐藏系列，点击图中任一点或榜单行可读详情。
-      </p>
-      <a href={data.source} target="_blank" rel="noreferrer">
-        原始榜单 <ExternalLink />
-      </a>
-      　
-      <a href={data.index} target="_blank" rel="noreferrer">
-        评测说明 <ExternalLink />
-      </a>
-      <p>AA Lens 为独立查看器，与 Artificial Analysis 无隶属关系。</p>
-    </div>
-  );
-}
-function Detail({ m, analysis, models, detail }) {
-  const siblings = models.filter((t) => t.model === m.model);
-  return (
-    <div className="body">
-      <h2>
-        <Logo family={m.family} />
-        {m.name}
-      </h2>
-      <p>
-        {m.provider} · {m.open ? "开放权重" : "闭源"} ·{" "}
-        {analysis.edge.some((p) => p.id === m.id)
-          ? "当前前沿"
-          : analysis.points.some((p) => p.id === m.id)
-            ? "未在前沿"
-            : "未在当前图中"}
-      </p>
-      {Object.keys(axes).map((k) => (
-        <div key={k} className="stat">
-          {axes[k]}
-          <b>{fmt(k, m[k])}</b>
-        </div>
-      ))}
-      <div className="stat">
-        单任务输入 Token
-        <b>
-          {m.inputTokens != null
-            ? Math.round(m.inputTokens).toLocaleString()
-            : "—"}
-        </b>
-      </div>
-      <div className="stat">
-        单任务输出 Token
-        <b>{m.tokens ? Math.round(m.tokens.output).toLocaleString() : "—"}</b>
-      </div>
-      {m.tokens && (
-        <div className="stat">
-          其中思考 / 回答 Token
-          <b>
-            {[m.tokens.reasoning, m.tokens.answer]
-              .map((x) =>
-                Number.isFinite(x) ? Math.round(x).toLocaleString() : "—",
-              )
-              .join(" / ")}
-          </b>
-        </div>
-      )}
-      <div className="stat">
-        评测总费用<b>{money(m.evalCost)}</b>
-      </div>
-      <div className="stat">
-        输入 / 输出每百万 Token
-        <b>
-          {money(m.inputPrice)} / {money(m.outputPrice)}
-        </b>
-      </div>
-      {siblings.length > 1 && (
-        <>
-          <h3>同型号全部档位</h3>
-          {siblings.map((t) => (
+
+      {/* Top-right desktop dock */}
+      {!isMobile && (
+        <nav className="top-right-dock glass-card" data-obstacle="topRightDock" aria-label="主工具栏">
+          {[
+            ["filter", "筛选", SlidersHorizontal],
+            ["rank", "榜单", ListOrdered],
+            ["detail", "详情", Crosshair],
+            ["analysis", "数据分析", BarChart3],
+            ["ai", "快捷筛选", Sparkles],
+            ["style", "轴与连线", ArrowLeftRight],
+            ["share", "分享导出", Share2],
+            ["pricing", "我的套餐", Wallet],
+          ].map(([key, label, Icon]) => (
             <button
-              className={"sibling " + (t.id === m.id ? "blue" : "")}
-              key={t.id}
-              onClick={() => detail(t)}
+              key={key}
+              className={"dock-btn" + (isOpen(key) ? " active" : "")}
+              onClick={() => togglePanel(key)}
+              title={`打开${label}`}
             >
-              <span>{effort(t)}</span>
-              <span>{fmt("score", t.score)} 分</span>
-              <span>{money(t.cost)}</span>
-              <span>{fmt("time", t.time)}</span>
-              <ChevronRight />
+              <Icon size={16} />
+              <span>{label}</span>
+              {key === "filter" && activeFilterCount > 0 && <em className="count-badge">{activeFilterCount}</em>}
+              {key === "detail" && selectedId && <i className="sel-dot" />}
             </button>
           ))}
-        </>
+          <span className="dock-sep" />
+          <button className="dock-btn icon-only" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} title={theme === "dark" ? "切换浅色主题" : "切换深色主题"} aria-label="切换深浅色主题">
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button
+            className={"source-pill" + (stale || networkStale ? " stale" : "")}
+            onClick={() => openPanel("info")}
+            title="数据状态与来源说明"
+          >
+            <i className={"status-dot " + (stale || networkStale ? "warn" : "ok")} />
+            {stale ? "可能过期" : networkStale ? "离线缓存" : source === "kv" ? "云端最新" : "数据最新"}
+          </button>
+        </nav>
       )}
-      <p>“—” 表示当前公开快照缺少明细。</p>
-      <a
-        href={
-          "https://artificialanalysis.ai/models/" + encodeURIComponent(m.slug)
-        }
-        target="_blank"
-        rel="noreferrer"
-      >
-        在 AA 查看型号 <ArrowUpRight />
-      </a>
+
+      {/* Mobile share shortcut sits inside the brand bar; bottom dock covers the rest. */}
+
+      {/* Status banners */}
+      <div className="status-banner-stack" data-obstacle="statusBanner">
+        {(stale || networkStale) && (
+          <div className="stale-banner glass-card" role="status">
+            <AlertTriangle size={15} />
+            <span>
+              <b>{networkStale ? "网络读取失败，已保留上次可用数据" : "数据可能过期"}</b>
+              {" · 快照时间 "}{formatFullTime(data?.updated)}
+            </span>
+            <button onClick={retry}><RefreshCw size={13} /> 重试</button>
+          </div>
+        )}
+        {shareNotice && (
+          <div className="share-notice glass-card" role="status">
+            <Info size={14} />
+            <span>{shareNotice}</span>
+            <button className="icon-btn tiny" onClick={() => setShareNotice("")} aria-label="关闭提示"><X size={13} /></button>
+          </div>
+        )}
+      </div>
+
+      {/* Canvas bottom stats & provenance */}
+      {!isMobile && (
+        <div className="canvas-caption glass-card" data-obstacle="caption">
+          <span>候选 <b>{candidateModels.length}</b> 条{pricingStats.hidden > 0 ? `（隐藏 ${pricingStats.hidden}）` : ""} · 匹配 <b>{analysis.matched.length}</b> · 入图 <b>{analysis.points.length}</b> · 前沿 <b>{analysis.edge.length}</b></span>
+          <i />
+          <button onClick={() => openPanel("info")} title="查看数据口径与来源">快照 {formatSnapshotTime(data?.updated)} · 独立项目</button>
+        </div>
+      )}
+
+      {!isMobile && (
+        <button
+          type="button"
+          className={"plan-axis-entry glass-card" + (profile.pricing !== "api" ? " plan-active" : "")}
+          data-obstacle="planEntry"
+          onClick={() => openPanel("pricing")}
+          title="配置套餐、计价模式与未覆盖模型策略"
+        >
+          <Wallet size={14} />
+          <span>我的套餐 · {MODE_LABELS[profile.pricing]}</span>
+          {profile.pricing !== "api" && <em>{currencySymbol(profile.currency)}</em>}
+        </button>
+      )}
+
+      {isMobile && (stale || networkStale) && (
+        <div className="mobile-stale-badge">{(networkStale ? "离线缓存" : "数据可能过期")}</div>
+      )}
+
+      {/* Compare tray */}
+      {compareIds.length > 0 && (
+        <div className="compare-tray glass-card" data-obstacle="compareTray">
+          <GitCompare size={15} />
+          <span>对比 {compareIds.length}/6</span>
+          <div className="tray-logos">
+            {compareIds.slice(0, 4).map((id) => {
+              const m = models.find((x) => x.id === id);
+              return m ? <Logo key={id} model={m} size={20} /> : null;
+            })}
+          </div>
+          <button className="btn primary small-btn" onClick={() => { if (!selectedId) setSelectedId(compareIds[0]); openPanel("detail"); }}>并排查看</button>
+          <button className="icon-btn small" onClick={() => setCompareIds([])} aria-label="清空对比"><X size={14} /></button>
+        </div>
+      )}
+
+      {/* Floating panels */}
+      {!isMobile && [...openSet].map((key) => {
+        const meta = PANEL_META[key];
+        const width = is4k ? (key === "detail" ? 880 : key === "rank" ? 820 : meta.width + 320) : meta.width;
+        return (
+          <FloatingPanel
+            key={key}
+            panelKey={key}
+            title={meta.title}
+            icon={meta.icon}
+            subtitle={subtitleFor(key, analysis, selectedModel, profile)}
+            width={width}
+            defaultHeight={key === "detail" ? 680 : 600}
+            preferred={panelPreferred(key)}
+            onClose={() => closePanel(key)}
+            onGeometryChange={bumpObstacles}
+            footer={key === "filter" ? (
+              <FilterFooter
+                resetFilters={() => clearFilters(true)}
+                clearLevelFilters={() => clearFilters(false)}
+                close={() => closePanel("filter")}
+                analysis={analysis}
+              />
+            ) : null}
+          >
+            {panelContent(key)}
+          </FloatingPanel>
+        );
+      })}
+
+      {/* Mobile bottom sheet */}
+      {isMobile && mobilePanel && (
+        <FloatingPanel
+          key={mobilePanel}
+          mobile
+          panelKey={mobilePanel}
+          title={PANEL_META[mobilePanel]?.title}
+          icon={PANEL_META[mobilePanel]?.icon}
+          subtitle={subtitleFor(mobilePanel, analysis, selectedModel, profile)}
+          detent={detent}
+          setDetent={(d) => { setDetent(d); bumpObstacles(); }}
+          onClose={() => closePanel(mobilePanel)}
+          footer={mobilePanel === "filter" ? (
+            <FilterFooter
+              mobile
+              resetFilters={() => clearFilters(true)}
+              clearLevelFilters={() => clearFilters(false)}
+              close={() => closePanel("filter")}
+              analysis={analysis}
+            />
+          ) : null}
+        >
+          {panelContent(mobilePanel)}
+        </FloatingPanel>
+      )}
+
+      {/* Mobile bottom navigation dock */}
+      {isMobile && (
+        <nav className="mobile-bottom-dock glass-card" data-obstacle="mobileDock" aria-label="移动端底部导航">
+          {[
+            ["filter", "筛选", SlidersHorizontal],
+            ["rank", "榜单", ListOrdered],
+            ["detail", "详情", Crosshair],
+            ["analysis", "分析", BarChart3],
+            ["menu", "更多", LayoutGrid],
+          ].map(([key, label, Icon]) => {
+            const active = mobilePanel === key || (key === "menu" && ["style", "ai", "share", "info", "pricing"].includes(mobilePanel));
+            return (
+              <button key={key} className={active ? "active" : ""} onClick={() => (active ? closePanel(key) : openPanel(key))} aria-label={`底部导航 ${label}`}>
+                <span className="m-dock-icon">
+                  <Icon size={20} />
+                  {key === "filter" && activeFilterCount > 0 && <em className="count-badge">{activeFilterCount}</em>}
+                  {key === "detail" && selectedId && <i className="sel-dot" />}
+                </span>
+                <small>{label}</small>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
+      {toast && <div className="toast" data-obstacle="toast" role="status" title={toast}>{toast}</div>}
     </div>
   );
 }
 
-function App({ data }) {
-  const { models } = data;
-  const fromHash = () => {
-    try {
-      return configure(decodeURIComponent(location.hash.slice(1)), models);
-    } catch {
-      return initial;
-    }
-  };
-  const [s, change] = useState(fromHash);
-  useEffect(() => {
-    const update = () => change(fromHash());
-    window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
-  }, [models]);
-  const [table, tab] = useState(false),
-    [panel, open] = useState(""),
-    [model, choose] = useState(),
-    [active, hover] = useState(null),
-    [full, expand] = useState(false);
-  const [name, rename] = useState(""),
-    [saved, save] = useState(() => JSON.parse(localStorage.lenses || "[]")),
-    [dark, theme] = useState(localStorage.theme === "dark"),
-    [toast, notify] = useState("");
-  const analysis = React.useMemo(() => analyze(models, s), [s]);
-  const set = (patch) => {
-    change({ ...s, ...patch });
-    hover(null);
-  };
-  const reset = () => set(initial);
-  const close = () => {
-    open("");
-    hover(null);
-  };
-  const detail = (m) => {
-    choose(m);
-    open("detail");
-  };
-  const copy = async (str) => {
-    try {
-      await navigator.clipboard.writeText(str);
-      notify("已复制到剪贴板");
-    } catch {
-      window.prompt("请复制以下内容", str);
-    }
-  };
-  const persist = (v) => {
-    localStorage.lenses = JSON.stringify(v);
-    save(v);
-  };
-  useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
-    localStorage.theme = dark ? "dark" : "light";
-  }, [dark]);
-  useEffect(() => {
-    if (toast) {
-      const t = setTimeout(() => notify(""), 2100);
-      return () => clearTimeout(t);
-    }
-  }, [toast]);
-  useEffect(() => {
-    const esc = (e) => {
-      if (e.key === "Escape" && !panel) expand(false);
-    };
-    window.addEventListener("keydown", esc);
-    return () => window.removeEventListener("keydown", esc);
-  }, [panel]);
-  const n = [
-    s.families.length,
-    s.models.length,
-    s.efforts.length,
-    s.hidden.length,
-    s.minScore !== "",
-    s.maxCost !== "",
-    s.maxTime !== "",
-    s.open,
-    s.only,
-  ].filter(Boolean).length;
-  const props = {
-    s,
-    set,
-    analysis,
-    active,
-    hover,
-    detail,
-    open,
-    table,
-    reset,
-    models,
-    close,
-    copy,
-  };
-  const message = toast && (
-    <div className="toast">
-      <Check />
-      {toast}
+function subtitleFor(key, analysis, selectedModel, profile) {
+  if (key === "filter") return `匹配 ${analysis.matched.length} · 入图 ${analysis.points.length} · 前沿 ${analysis.edge.length}`;
+  if (key === "rank") return `排序与定位实时联动 · 未入图 ${analysis.excluded} 条可查`;
+  if (key === "detail") return selectedModel ? selectedModel.name : "点击散点或榜单行查看";
+  if (key === "style") return `X：费用/耗时/指数可选 · 对数跟随费用轴`;
+  if (key === "pricing" && profile) return `${MODE_LABELS[profile.pricing]} · ${profile.currency} · 套餐 ${profile.plans.length}/3`;
+  return null;
+}
+
+function isPresetActive(s, key) {
+  if (key === "all") return !s.only && !s.families.length && !s.models.length && s.maxCost === "" && s.minScore === "";
+  if (key === "frontier") return !!s.only && !s.families.length;
+  if (key === "gpt") return s.families.includes("GPT") && s.families.length === 1 && !s.efforts.length;
+  if (key === "budget") return String(s.maxCost) === "1" && String(s.maxTime) === "10";
+  return false;
+}
+
+function InfoContent({ data, source, status, onRetry }) {
+  return (
+    <div className="info-content">
+      <div className="panel-section">
+        <div className="section-head"><b>BetterAA · AA Lens</b><span>独立可视化项目</span></div>
+        <p className="muted-text">
+          本项目基于 Artificial Analysis 公开评测数据进行可视化与选型分析，与 AA 官方无隶属关系。品牌色与原厂 Logo 仅用于标识模型归属。线上数据唯一来源为同源只读接口 <code>/models.json</code>。
+        </p>
+      </div>
+      <div className="kv-grid">
+        <div className="kv-item"><small>指数版本</small><span>v{data?.version || "—"}</span></div>
+        <div className="kv-item"><small>采集状态 sync</small><span>{data?.sync || "本地内置快照"}</span></div>
+        <div className="kv-item"><small>接口来源</small><span>{source === "kv" ? "云端 KV 快照" : source === "build" ? "构建随附快照" : source === "offline" ? "离线内置种子" : source || "首次加载中"}</span></div>
+        <div className="kv-item"><small>采集计划</small><span>{data?.schedule || "—"}</span></div>
+        <div className="kv-item wide"><small>快照最后成功更新时间（明确时区）</small><span>{formatFullTime(data?.updated)}</span></div>
+        <div className="kv-item"><small>上游目录总数</small><span>{data?.total ?? "—"}</span></div>
+        <div className="kv-item"><small>已收录有分数配置</small><span>{data?.models?.length ?? 0} 条</span></div>
+      </div>
+      <button className="btn secondary full" onClick={onRetry}><RefreshCw size={14} /> 重新读取同源接口（不触发抓取）</button>
+      <div className="btn-row wrap">
+        {data?.source && <a className="source-link" href={data.source} target="_blank" rel="noreferrer">AA 模型榜单 <ExternalLink size={12} /></a>}
+        {data?.index && <a className="source-link" href={data.index} target="_blank" rel="noreferrer">AA 智能指数评测页 <ExternalLink size={12} /></a>}
+      </div>
+
+      <div className="panel-section">
+        <div className="section-head"><b>更新与刷新策略</b></div>
+        <ul className="bullet-list">
+          <li>首次打开与标签页恢复可见时请求 <code>/models.json</code>（<code>cache: "no-cache"</code>）。</li>
+          <li>常开页面在北京时间每天 08:15（00:15 UTC）复查；收到 <code>stale</code> 后每 15 分钟复查一次。</li>
+          <li>并发请求合并为一个 Promise；刷新时保留当前筛选、轴设置和选中项。</li>
+          <li><code>X-BetterAA-Source: kv</code> 或 <code>build</code> 都可能返回 HTTP 200；时效以 <code>sync</code> 字段判断。</li>
+          <li>后续网络失败保留上次可用结果并显示“数据可能过期/网络异常”及快照时间，绝不使用请求时间冒充更新时间。</li>
+        </ul>
+      </div>
+
+      <div className="panel-section">
+        <div className="section-head"><b>指标与计算口径</b></div>
+        <ul className="bullet-list">
+          <li><b>score</b>：AA 智能指数（越高越好）；<b>time</b>：秒/任务（越低越好）。筛选中的耗时上限单位为分钟，内部换算为秒。</li>
+          <li><b>三种费用口径</b>：<b>当前费用 cost</b> 随「API 原价 / 订阅用满 / 个人实际」计价模式变化；<b>API 原价费用 apiCost</b> 始终为 C×R 换算价；AA 原始 USD 成本永久保留、单独展示。包月价 P 为本币，公式 C×P/V 与 C×P/(V×u) 不再乘汇率 R；固定单价直接取 taskCost，固定换算取 C×costFactor。</li>
+          <li><b>零与缺失</b>：缺失显示“—”且不能通过数值阈值；0 元月费、0 元固定单价合法（线性轴可绘、入榜，对数轴排除），0 利用率非法。</li>
+          <li><b>帕累托前沿</b>：先应用全部筛选（含预算），排除缺失或不符合对数定义的点，再用未舍入原值做严格支配比较。完全并列全部保留，按 X 数值排序连线。“仅前沿”在计算后生效。</li>
+          <li><b>思考档位</b>：只认 AA 明确披露的档位；仅知推理但未知档位显示“推理 · 档位未知”，绝不默认补 High。固定参考点只增强可见性，不进入前沿计算。</li>
+          <li><b>Token 口径</b>：输入、总输出、思考、回答 Token 分开展示；单价单位为美元/百万 Token；评测总费用与单任务费用分开呈现。</li>
+          <li><b>两份固定样本差异说明</b>：GPT 与 Gemini 固定快照在同 ID 上存在部分档位标签差异，本前端以线上接口返回的 <code>effort</code> 原值与型号后缀为准。</li>
+        </ul>
+      </div>
     </div>
   );
-  return (
-    <>
-      <nav>
-        <button
-          className="brand"
-          onClick={() => {
-            tab(false);
-            reset();
-          }}
-        >
-          <img src="/lens.svg" alt="" />
-          AA Lens
-        </button>
-        <div className="tabs">
-          {[
-            [ChartScatter, "帕累托图"],
-            [ListOrdered, "模型榜单"],
-            [Bookmark, "已存视图"],
-          ].map(([Icon, t], i) => (
-            <button
-              key={t}
-              onClick={() => (i === 2 ? open("saved") : tab(!!i))}
-              className={i === Number(table) ? "selected" : ""}
-            >
-              <Icon />
-              {t}
-            </button>
-          ))}
-        </div>
-        <div className="grow" />
-        <button className="updated" onClick={() => open("info")}>
-          <i />
-          {syncLabel(data)}
-        </button>
-        <div className="sep" />
-        <button className="icon" title="切换主题" onClick={() => theme(!dark)}>
-          {dark ? <Sun /> : <Moon />}
-        </button>
-        <button className="btn primary ai" onClick={() => open("ai")}>
-          <Sparkles />
-          AI 助手
-        </button>
-      </nav>
-      <main>
-        <div className="toolbar">
-          <div className="intro">
-            <div className="heading">
-              <h1>{table ? "模型榜单" : "帕累托前沿"}</h1>
-              <button
-                className="icon"
-                title="数据说明"
-                onClick={() => open("info")}
-              >
-                <Info />
-              </button>
-            </div>
-            <div className="summary">
-              <b>{table ? analysis.ranked.length : analysis.points.length}</b>{" "}
-              个配置<span>·</span>
-              <b>{analysis.edge.length}</b> 个前沿点
-            </div>
-          </div>
-          <div className="actions">
-            {n > 0 && (
-              <button className="icon" title="重置" onClick={reset}>
-                <RefreshCw />
-              </button>
-            )}
-            <button
-              className={"btn " + (n ? "chosen" : "")}
-              onClick={() => open("filters")}
-            >
-              <ListFilter />
-              筛选<span className="wide">模型</span>
-              {n > 0 && " (" + n + ")"}
-            </button>
-            <button
-              className="btn"
-              title="保存视图"
-              onClick={() => open("save")}
-            >
-              <Bookmark />
-              <span className="wide">保存视图</span>
-            </button>
-            <button className="btn" title="导出" onClick={() => open("export")}>
-              <Download />
-              <span className="wide">导出</span>
-            </button>
-          </div>
-        </div>
-        <div className={"layout " + (table ? "single" : "")}>
-          {!table && (
-            <Chart {...props} full={full} expand={() => expand(!full)} />
-          )}
-          <Ranking {...props} />
-        </div>
-        <div className="foot">
-          <button onClick={() => open("info")}>
-            Artificial Analysis · v{data.version} · {syncLabel(data)}
-            <ArrowUpRight />
-          </button>
-          {analysis.excluded > 0 && !table && !s.only && (
-            <button onClick={() => open("info")}>
-              {analysis.excluded} 条配置未绘制 <Info />
-            </button>
-          )}
-        </div>
-      </main>
-      {panel && (
-        <Modal {...{ panel, close }}>
-          {panel === "filters" && <Filters {...props} />}
-          {panel === "settings" && <Settings {...props} />}
-          {panel === "info" && <DataInfo {...{ data, analysis }} />}
-          {panel === "detail" && <Detail m={model} {...props} />}
-          {panel === "ai" && <Assistant {...props} />}
-          {panel === "export" && (
-            <div className="body menu">
-              {!table && analysis.points.length > 0 && (
-                <button onClick={exportSvg}>
-                  <ImageDown />
-                  保存矢量图 SVG
-                </button>
-              )}
-              <button onClick={() => csv(analysis.ranked)}>
-                <FileSpreadsheet />
-                下载当前榜单 CSV
-              </button>
-              <button
-                onClick={() =>
-                  copy(
-                    location.href.split("#")[0] +
-                      "#" +
-                      encodeURIComponent(JSON.stringify(s)),
-                  )
-                }
-              >
-                <Link2 />
-                复制视图链接
-              </button>
-              <button onClick={() => copy(JSON.stringify(s))}>
-                <Copy />
-                复制视图 JSON
-              </button>
-            </div>
-          )}
-          {panel === "save" && (
-            <form
-              className="body"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (!name.trim()) return;
-                persist([{ name, s }, ...saved]);
-                rename("");
-                close();
-                notify("视图已保存在本机");
-              }}
-            >
-              <input
-                autoFocus
-                required
-                placeholder="视图名称"
-                value={name}
-                maxLength={45}
-                onChange={(e) => rename(e.target.value)}
-              />
-              <p>保留当前筛选、坐标轴、排名和图表样式，使用最新快照。</p>
-              <button className="btn primary block">保存</button>
-            </form>
-          )}
-          {panel === "saved" && (
-            <div className="body">
-              {!saved.length && (
-                <p>暂无视图。点击「保存视图」即可在此设备保留当前选择。</p>
-              )}
-              {saved.map((v, i) => (
-                <div className="saved" key={i}>
-                  <button
-                    onClick={() => {
-                      set(v.s);
-                      close();
-                    }}
-                  >
-                    <Bookmark />
-                    {v.name}
-                  </button>
-                  <button
-                    className="icon"
-                    title="删除"
-                    onClick={() => persist(saved.filter((_, j) => j !== i))}
-                  >
-                    <Trash2 />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {message}
-        </Modal>
-      )}
-      {!panel && message}
-    </>
-  );
 }
-createRoot(document.getElementById("root")).render(<Loader />);
-function Loader() {
-  const [data, set] = useState(window.aaSnapshot || null);
-  useEffect(() => {
-    if (window.aaSnapshot) return;
-    let timer;
-    let busy = false;
-    const update = () => {
-      if (busy) return;
-      busy = true;
-      clearTimeout(timer);
-      let delay = 3600000;
-      fetch("/models.json", { cache: "no-cache" })
-        .then((r) => r.json())
-        .then((d) => {
-          if (!d.models?.length) throw Error();
-          if (d.schedule === "daily-utc-0") {
-            // Check shortly after the daily refresh even when the tab stays open.
-            const utcDay = Date.now() % 86400000;
-            delay =
-              d.sync === "stale"
-                ? 900000
-                : utcDay < 15 * 60000
-                  ? 15 * 60000 - utcDay
-                  : 86400000 - utcDay + 15 * 60000;
-            set(d);
-            return;
-          }
-          const intoDay = (Date.now() + 28800000) % 86400000;
-          delay =
-            d.sync === "refreshing"
-              ? 15000
-              : d.sync === "stale"
-                ? 3600000
-                : 86400000 - intoDay + 10000;
-          set(d);
-        })
-        .catch(() => set((last) => (last ? { ...last, sync: "stale" } : false)))
-        .finally(() => {
-          busy = false;
-          timer = setTimeout(update, delay);
-        });
-    };
-    const visible = () => {
-      if (document.visibilityState === "visible") update();
-    };
-    update();
-    document.addEventListener("visibilitychange", visible);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", visible);
-    };
-  }, []);
-  if (!data)
-    return (
-      <div className="empty">
-        {data === false ? (
-          <button onClick={() => location.reload()}>加载失败，点击重试</button>
-        ) : (
-          "正在读取 AA 数据…"
-        )}
-      </div>
-    );
-  return <App data={data} />;
-}
+
+createRoot(document.getElementById("root")).render(<App />);
