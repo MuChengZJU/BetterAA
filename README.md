@@ -1,10 +1,51 @@
-# BetterAA · GPT 分支
+# BetterAA · Better Artificial Analysis
 
-此分支包含 AA Lens 的完整实现。界面入口为 `src/main.jsx`，图表与标签避让位于 `src/Chart.jsx`，布局样式位于 `src/style.css`。筛选、排序、前沿和配置解析在 `src/core.js` 中。比较不同前端时可以共用 `public/models.json` 的快照。
+[打开在线版](https://betteraa.pages.dev/) · [查看每日数据](https://betteraa.pages.dev/models.json) · [运行代码（GPT 分支）](https://github.com/MuChengZJU/BetterAA/tree/GPT) · [需求与验收](https://github.com/MuChengZJU/BetterAA/blob/main/docs/PRD.md)
 
-## 快速开始
+用一张帕累托图比较大模型的得分、单任务费用、耗时与 Token。可以给每个型号单独选思考档位，也可以填入订阅实付价，看看换成自己的套餐后，哪些模型仍然划算。
 
-需要 Node.js 22.12 或更高版本。同步脚本和 Python 测试需要 Python 3.10 或更高版本。
+免登录，无需 API Key。页面适配电脑和手机。每日采集由 Cloudflare 定时执行，不调用大模型。
+
+<table>
+  <tr>
+    <td width="77%"><img src="docs/images/desktop.png" alt="电脑横屏同时比较 Claude、GPT 和 Gemini 的不同思考档位"></td>
+    <td width="23%"><img src="docs/images/mobile.png" alt="手机竖屏使用底部对比卡切换档位"></td>
+  </tr>
+</table>
+
+## 第一次使用
+
+1. **先看左上方。** 默认横轴是单任务 API 费用，对数刻度下往右一格代表相同的倍数变化。纵轴是智能指数，越高越好。蓝色前沿上的点，在当前候选中找不到一个既不更贵、得分又不更低，且至少一项更好的替代项。
+2. **挑几个型号。** 搜索模型或厂商，打开「筛选」选择系列、型号和思考强度。电脑点「家族对比」，手机点「对比」。在底部卡片分别切换档位，就能看出多花的时间和费用换来了多少分。
+3. **查看密集区域。** 用滚轮或双指缩放，拖动平移。点图标锁定具体档位。找不到标签时从「榜单」定位，那里也能按得分、时间、费用和 Token 排序。
+4. **换一个问题。** 打开「计价/导入」，任选横纵轴。想比较响应速度就用耗时和得分，想比较生成长度就选 Token 和得分，再选输出、思考或回答。切轴或调整筛选后，前沿会重新计算。
+
+图中每个点对应一个型号的一个档位。得分越高越好，费用、耗时和 Token 越低越好。缺少坐标值的记录会留在普通榜单里并标为「未入图」。零费用可以切到线性费用轴查看。总 Token 等于输入加总输出，总输出已含思考部分。切换 Token 口径不会改写 API 费用。
+
+## 按自己的套餐比较
+
+「计价/导入」在电脑和手机横屏的顶栏、手机竖屏的底栏。启用套餐后，入口会显示当前模式。可在「手动编辑」里填入 OpenAI、Anthropic、Google 的套餐，每家一次启用一套。其他厂商和未覆盖的档位可以沿用 API 原价，或从图表与榜单一起隐藏。
+
+假设某任务的 AA 原价是 2 美元，每美元兑换 7.2 元。你的月费实付 100 元，估计套餐用满相当于 400 美元 API 用量，平时只用到一半。
+
+| 模式 | 单任务计算 | 示例结果 |
+| --- | --- | ---: |
+| API 原价 | 美元原价 × 本币汇率 | 14.40 元 |
+| 订阅用满 | 美元原价 × 本币月费 ÷ 月等值美元 | 0.50 元 |
+| 个人实际 | 订阅用满成本 ÷ 利用率 | 1.00 元 |
+
+以上数字仅演示算法。等值额度来自你自己的统计或调研，受模型组合、限额窗口和地区影响。这里算的是分摊成本，实际账单以服务商为准。
+
+### 用 JSON 复用计价和视图
+
+- **先试示例。** 复制 [示例配置](https://github.com/MuChengZJU/BetterAA/blob/main/docs/profile.example.json) 的原始内容到「粘贴 JSON」，或下载后「导入文件」。点「解析并预览差异」，核对命中、回退和隐藏数量，再确认应用。示例包含筛选条件，想保留当前视图可以去掉整个 `view`。
+- **让自己的 AI 配置。** 点「复制 AI 调研提示词」，交给自己的 Agent，补充所在地区、实付月费、用量统计或偏好的筛选条件。将它返回的 v1 JSON 导入。网页只生成提示词，是否调用外部服务、产生费用由你决定。
+- **理解优先级。** 精确型号与档位优先，其次是型号，再次是套餐默认规则。`monthlyApiEquivalent` 表示月等值美元。`costFactor` 直接乘美元原价得到本币成本。`taskCost` 是指定档位的本币单任务价。每条规则只能选一种，固定系数和固定单价无需再乘汇率。详见 [JSON Schema](https://github.com/MuChengZJU/BetterAA/blob/main/docs/profile.schema.json)。
+- **保存和迁移。** 可撤销上次变更、命名保存多套方案，或导出 JSON 到另一台设备。方案保存在本浏览器，清除站点数据会丢失。导出文件可能含月费和使用率，分享前请检查。不要填写密码、Cookie 或 API Key。
+
+## 在本机运行
+
+**默认分支 `main` 放文档，完整应用在 `GPT` 分支。** 下面的命令适用于 Bash 或 zsh。建议 Node.js 24 LTS、npm 和 Python 3.10+。仅启动前端不需要 Python。
 
 ```sh
 git clone --branch GPT https://github.com/MuChengZJU/BetterAA.git
@@ -13,71 +54,86 @@ npm ci
 npm run dev
 ```
 
-开发模式使用内置快照，无需密钥即可运行。执行 `npm test` 检查计算和同步逻辑，执行 `npm run build:pages` 构建 Cloudflare Pages 版本。
+打开终端显示的地址，通常是 [localhost:5173](http://localhost:5173/)。本地直接读取 `public/models.json`，无需配置 Cloudflare。要在同一可信局域网的手机上预览，可用 `npm run dev -- --host 0.0.0.0`，然后打开终端显示的局域网地址。
 
-## AA Lens
-
-一个中文模型榜单和帕累托图查看器。围绕两个选型问题设计，分别是“在给定预算、时限内，哪款模型得分最高”和“同型号提高思考档位，多花的钱和时间换回多少分”。
-
-## 需求与验收
-
-| 使用场景 | 实现与验收方式 |
+| 命令 | 用途 |
 | --- | --- |
-| 大屏扫读 | 图表占据主区域，右侧为可滚动排名。悬停点或排名会双向高亮。大屏增加标签数量，可全屏、放大和拖动。 |
-| 手机竖屏 | 图表在前，排名在下。触摸配置打开详情，底部弹层提供筛选。狭窄屏幕压缩标签，详情保留档位和全部可用数值。 |
-| 比较同一型号 | 在筛选中依次选择系列、型号和思考强度。详情列出同型号全部档位，图表设置可连接各档位。 |
-| 比较费用、时间和能力 | 三项指标任选两项，可交换横纵轴。默认横轴为美元对数刻度、纵轴为智能指数。费用切到纵轴时仍保留对数选项。 |
-| 避免遮挡 | 按系列着色，智能标签避开点、其他标签和前沿线。小系列用“其他”统一着色，仍能独立筛选。按图例隐藏系列，点击前沿图例仅看前沿。可选虚线、点线、实线、隐藏及透明度。 |
-| 以预算选型 | 筛选内设置最低分、单任务费用上限、分钟上限和是否仅开放权重。右侧搜索也会过滤图表。榜单可按任一指标排序。 |
-| 复用和分析 | 本机保存视图，导出 SVG、CSV、链接或 JSON。AI 助手给出本地统计和常用条件匹配，也能复制当前数据和提示词交给外部 AI，再导入其 JSON。没有内置大模型服务，不上传查询。 |
+| `npm test` | 测试计价、前沿、JSON 校验、采集和 KV 回退 |
+| `npx playwright install chromium` | 首次安装浏览器测试所需的 Chromium |
+| `npm run e2e` | 保持开发服务运行，在第二个终端测试手机、桌面和 4K 视口。端口不同可设置 `URL_TEST` |
+| `npm run sync` | 从 AA 更新本地快照，会写入 `public/models.json`，不会更新线上 KV |
+| `npx vite build` | 在 `dist/` 生成静态站点，可部署在域名根目录。纯静态部署需自行定期同步并重新构建 |
 
-例子：在 AI 助手输入“费用不超过 $1，得分至少 40”，或粘贴以下配置比较 GPT 和 Claude 的高强度档位。
+## 自部署到 Cloudflare Pages
 
-```json
-{
-  "families": ["GPT", "Claude"],
-  "efforts": ["high", "xhigh", "max"],
-  "x": "cost",
-  "y": "score",
-  "log": true,
-  "connections": true,
-  "line": "虚线",
-  "opacity": 70
-}
-```
+完整部署由 **Pages + 定时 Worker + 一份共享 KV** 组成。浏览器只读同源 `/models.json`。Worker 定时校验并写入 KV，即使没有访客也会更新。费用按自己的 Cloudflare 套餐及用量计算。
 
-数组留空表示不限。选填的 `models` 使用原始型号名，`maxCost` 单位为美元，`maxTime` 单位为分钟，`minScore` 指最低智能指数。导入配置以默认值为起点。链接携带筛选和图表选项。链接与本机视图都不冻结数据，不保存临时缩放位置。
+### 1. 首次创建资源
 
-## Cloudflare Pages 独立托管
-
-前端使用 Cloudflare Pages 直接上传。每天北京时间 08:00，独立 Worker `betteraa-daily` 从 AA 抓取并校验数据。09:00 和 12:00 检查当天是否成功，尚未成功才重试。无需有人打开网页，不调用模型 API，也不依赖本地电脑或 ChatGPT 定时任务。
-
-- Worker 仅设 Cron Trigger，没有公开写入接口。共享 KV 的 `latest` 保存最后一次成功快照，`history/YYYY-MM-DD` 保留 31 天。采集器每轮读取两个主页面，最多补充六个新增型号页面。
-- Pages 仅在 `/models.json` 运行函数。KV 暂不可用时回退到构建内置快照。响应头 `X-BetterAA-Source` 区分 `kv` 和 `build`，正文包含 `updated` 和 `sync`。到 08:15 仍无当日数据会显示过期提示。
-- 后续替换前端时，保留同源 `/models.json`、`_worker.js`、`_routes.json` 和 `AA_DATA` 绑定，只需重新发布 Pages。直接上传模式下推送 Git 分支不会触发发布。
-
-### 发布步骤
-
-安装 Wrangler 4 并运行 `wrangler login`。首次部署在同一账号创建 Pages 项目 `betteraa`（生产分支 `GPT`）和 KV 命名空间 `betteraa-data`。已有项目复用原绑定。将命名空间 ID 设为环境变量 `BETTERAA_KV_ID`，未设置时生成的配置仅供本地测试。
+在上述 `GPT` 分支的项目根目录执行。把 `my-betteraa-demo` 换成自己可用的项目名，使用小写字母、数字和短横线。已有资源可跳到下一步，复用原项目和 KV。
 
 ```sh
-npm ci
-npm test
-npm run build:pages
-wrangler deploy --config .cloudflare/refresh.json
-(cd .cloudflare && wrangler pages deploy pages --project-name betteraa --branch GPT)
+npx wrangler@4 login
+npx wrangler@4 whoami
+export BETTERAA_PROJECT=my-betteraa-demo
+npx wrangler@4 pages project create "$BETTERAA_PROJECT" --production-branch GPT
+npx wrangler@4 kv namespace create "${BETTERAA_PROJECT}-data"
 ```
 
-首次定时同步前可用已校验的快照初始化空 KV。发布后检查 `/models.json` 的来源、记录数和更新时间，并在 Cloudflare 控制台核对 Cron。Cloudflare 的用量按所用账户套餐计算。
+### 2. 构建并发布
 
-本地调试用 `npm run dev`。用 `npm run sync` 更新内置快照，`npm run offline` 生成离线文件。旧的 `npm run build` 仅供兼容原托管方式。
+把最后一条命令返回的 32 位十六进制命名空间 ID 填入下方变量。每次换终端都要重新设置 `BETTERAA_PROJECT` 和 `BETTERAA_KV_ID`。自部署时务必核对自己的项目名，未指定时构建脚本会使用原项目名 `betteraa`。
 
-## 数据来源与更新约定
+```sh
+export BETTERAA_KV_ID='替换成你的 KV 命名空间 ID'
+npm test &&
+npm run build:pages &&
+npx wrangler@4 deploy --config .cloudflare/refresh.json &&
+(cd .cloudflare && npx wrangler@4 pages deploy pages --project-name "$BETTERAA_PROJECT" --branch GPT)
+```
 
-数据来自 [Artificial Analysis 模型榜单](https://artificialanalysis.ai/leaderboards/models)、[Intelligence Index 评测页](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) 和各型号的公开页面。AA Lens 是独立项目。品牌图标取自 LobeHub Icons，界面使用 Inter 和 Lucide。公开发布或再分发时请另行核对数据和商标的使用条件。
+`build:pages` 生成 `.cloudflare/wrangler.json` 和 `.cloudflare/refresh.json`，两边都将同一份 KV 绑定为 `AA_DATA`。缺少 ID 时会写入 `LOCAL_ONLY`，仅供本地构建。生成文件会在下次构建时重写。账号令牌和本地配置不要提交到 GitHub。
 
-- 本次 v5.1.1 快照从公开榜单初始数据读取 320 条，收录其中 105 条有该版指数的配置，按型号名前缀分为 24 个系列、43 个型号。未提供本版指数的记录不参与排名。不同档位独立保留，原始名称和 ID 也保留。
-- 单任务费用使用 AA 的加权美元数。单任务耗时为各项评测的任务耗时中位数按指数权重加权，原值以秒存储。评测总费用、每百万 Token 报价、单任务 Token 开销分别列出，不能相互替代。各项公开值描述评测工作负载，实际业务成本会有差异。
-- 105 条均有输入和输出 Token。Muse Wonder Full (Max) 缺少费用和时间。Command A+ 和 North Mini Code 在源数据的费用为零，保留原值。对数轴排除非正费用，默认入图 102 条，前沿 18 条。榜单保留未入图项。切到线性费用轴可看零费用点。
-- 前沿只针对当前筛选和当前两轴定义，得分最大化，时间和费用最小化。若另一个配置两项都不差且至少一项严格更好，当前点即被支配。使用未四舍五入的原值计算，完全相同的并列点均保留。
-- 两个主页面都必须能解析且版本一致。数量骤减、重复 ID 或关键列缺失时拒绝覆盖快照。型号页明细只在 ID、版本、分数匹配时合并。上游结构变化可能需要调整 worker/index.js 和 scripts/sync.py。
+### 3. 验证
+
+打开 Wrangler 返回的正式域名。也可以在同一终端执行以下命令，检查数据来源、时间、版本和记录数。
+
+```sh
+SITE="https://${BETTERAA_PROJECT}.pages.dev"
+curl -fsSI "$SITE/models.json" | grep -i x-betteraa-source
+curl -fsS "$SITE/models.json" | node -e '
+  const d = JSON.parse(require("fs").readFileSync(0, "utf8"));
+  console.log(d.updated, d.sync, d.version, d.models.length)
+'
+```
+
+新建 KV 在首次定时采集前为空，`build / stale` 表示正在读内置快照。采集成功并传播后应显示 `kv / current`。在 Cloudflare 控制台查看 `<项目名>-daily` 的 Cron Trigger 是否为 `0 0,1,4 * * *`（UTC）。
+
+## 维护与故障排查
+
+**日常更新。** 北京时间每天 08:00 采集，09:00、12:00 检查当天是否更新成功，成功就跳过。上游版本不一致、记录数骤降或关键字段缺失时保留最近一次成功数据。KV 的 `latest` 存最新快照，`history/YYYY-MM-DD` 保留 31 天。08:15 后仍没有当日数据会标为 `stale`。点计价面板顶部的时间可以重新读取快照，这个操作不会启动采集。
+
+**只更新前端。** 先提交或备份自己的修改，拉取所维护分支的最新代码。重新设置上面的两个环境变量，检查使用的账号和 KV。直接上传模式下，推送 GitHub 不会自动发布。
+
+```sh
+npm ci && npm test && npm run build:pages &&
+(cd .cloudflare && npx wrangler@4 pages deploy pages --project-name "$BETTERAA_PROJECT" --branch GPT)
+```
+
+**修改采集或定时规则。** 采集解析在 `worker/index.js`，定时写入在 `cloudflare/refresh.js`，Cron 配置在 `scripts/build-pages.mjs`。运行测试和构建后执行 `npx wrangler@4 deploy --config .cloudflare/refresh.json`。若上游页面结构变化，也要检查本地同步脚本 `scripts/sync.py`。
+
+| 现象 | 先查什么 |
+| --- | --- |
+| 长期显示 `build` | 检查 Pages 的 `AA_DATA` 和 Worker 是否指向同一 KV，确认有 `latest`，并检查构建目录中的 `_worker.js` 与 `_routes.json`。 |
+| 显示 `kv` 但持续 `stale` | 在 Worker 的运行日志里查看最近一次 Cron。`index_mismatch` 表示两个来源版本不一致，`incomplete_board` 表示完整性检查失败。保留旧数据，先检查上游再修解析器。 |
+| 网页更新后异常 | 在 Pages 的 Deployments 中选择上一次正常的生产部署回滚。Pages 回滚不会回滚 KV 或定时 Worker，采集问题需单独处理。 |
+| 图空了或导入失败 | 检查未覆盖策略、费用对数轴、档位和筛选条件。可点「恢复全量 API 原价」。型号和档位需匹配当前目录，旧示例可能需要随榜单更新。 |
+| 更新本地快照后测试数字变化 | 部分验收用例依赖仓库内快照。先核对版本、型号和预期结果，再决定是否更新测试基准。日常线上同步无需提交快照。 |
+
+前端入口为 `index.html` 和 `src/helium.js`，样式见 `src/helium.css`、`src/integration.css`，计价和配置见 `src/billing/`。`cloudflare/pages.js` 负责只读接口。主画布沿用 [Helium V2](https://github.com/MuChengZJU/BetterAA/tree/Helium)，计价与配置整合自 [Kimi](https://github.com/MuChengZJU/BetterAA/tree/Kimi)。
+
+## 数据来源
+
+数据来自 Artificial Analysis 的[公开榜单](https://artificialanalysis.ai/leaderboards/models)、[智能指数评测](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index)及型号详情页。`cost` 为美元/任务，`time` 为秒/任务，JSON 视图中的 `maxTime` 使用分钟。单任务评测费用、整套评测总价和每百万 Token 报价含义不同。实际工作负载可能与评测相差很大。
+
+BetterAA 是独立项目，与 Artificial Analysis 及各模型厂商无隶属关系。数据和品牌标识归相应权利人所有。自部署、采集和再分发前请核对来源网站的使用条款。

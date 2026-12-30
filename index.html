@@ -1,16 +1,72 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width,initial-scale=1,viewport-fit=cover"
-    />
-    <link rel="icon" href="/lens.svg" />
-    <title>AA Lens · 模型探索</title>
-  </head>
-  <body style="margin: 0">
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
-</html>
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>BetterAA · 模型性能与单任务成本</title>
+<link rel="icon" type="image/svg+xml" href="/betteraa-logo.svg" />
+<link rel="alternate icon" type="image/png" href="/betteraa-logo.png" />
+<link rel="apple-touch-icon" href="/betteraa-logo.png" />
+<meta property="og:image" content="https://betteraa.pages.dev/betteraa-logo.png" />
+
+</head>
+<body>
+<div id="app">
+  <div id="canvasHost"></div>
+<div id="notice" role="status" hidden></div><div id="empty" class="glass">正在读取 AA 数据…</div>
+
+  <!-- Unified Responsive Top Bar -->
+  <header class="top-bar">
+    <div class="tb-grp">
+      <button class="pill-btn glass" id="btnFilter"><span class="dot" style="background:#16a34a;"></span><span>筛选</span><span class="cnt" id="filterCnt">—</span></button>
+      <button class="pill-btn glass tb-desktop-only" id="btnHist"><span class="dot" style="background:#cc785c;"></span><span>直方图</span></button>
+      <button class="pill-btn glass tb-desktop-only" id="btnPricing"><span class="dot" style="background:#8b5cf6;"></span><span>计价/导入</span></button>
+    </div>
+    <div class="tb-center glass">
+      <div class="brand"><img class="brand-logo" src="/betteraa-logo.svg" alt="BetterAA Logo" /><span class="brand-txt">BetterAA</span></div>
+      <input class="search-input" id="searchInput" type="search" placeholder="搜索模型 / 厂商…" autocomplete="off" />
+    </div>
+    <div class="tb-grp">
+      <button class="pill-btn accent glass" id="btnReset" style="display:none;" title="一键复位视野">↺ 复位</button>
+      <button class="pill-btn glass tb-compact-only" id="btnCmpToggle">对比</button>
+      <button class="pill-btn glass" id="btnRank"><span class="dot" style="background:#f59e0b;"></span><span>榜单</span><span class="cnt tb-desktop-only" id="rankCnt">—</span></button>
+    </div>
+  </header>
+
+  <!-- Desktop Upper-Left Slim Vertical Collapsible Family Matrix -->
+  <aside class="desktop-matrix glass" id="desktopMatrix"></aside>
+
+  <!-- Multi-Series / Exact-Config Comparison Strip -->
+  <section class="compare-strip" id="compareStrip"></section>
+
+  <!-- Desktop Inline Axis Brushes -->
+  <div class="axis-brush hx" id="xBrush"><div class="ab-track"></div><div class="ab-fill" id="xFill"></div><div class="ab-thumb" id="xThumbLo"></div><div class="ab-thumb" id="xThumbHi"></div></div>
+  <div class="axis-brush vy" id="yBrush"><div class="ab-track"></div><div class="ab-fill" id="yFill"></div><div class="ab-thumb" id="yThumbLo"></div><div class="ab-thumb" id="yThumbHi"></div></div>
+
+  <!-- Desktop Bottom Dock -->
+  <footer class="bottom-bar">
+    <div class="status-whisper glass desk-hint" id="scopeReadout">—</div>
+    <div class="bottom-dock glass" id="bottomDock"></div>
+    <div class="status-whisper glass" id="lockReadout">点击模型锁定具体档位</div>
+  </footer>
+
+  <!-- Mobile Portrait Bottom Bar (>=44×44 touch targets) -->
+  <nav class="compact-bar">
+    <button class="pill-btn glass" id="mBtnStyle">Logo</button>
+    <button class="pill-btn glass" id="mBtnPricing">计价/导入</button>
+    <button class="pill-btn glass" id="mBtnAxis">X费</button>
+    <button class="pill-btn glass" id="mBtnScale">线性</button>
+  </nav>
+
+  <!-- Drawers -->
+  <aside class="drawer glass" id="filterDrawer"></aside>
+  <aside class="drawer glass" id="histDrawer"></aside>
+  <aside class="drawer glass" id="pricingDrawer"></aside>
+  <aside class="drawer right glass" id="rankDrawer"></aside>
+  <aside class="drawer glass" id="compactCmpDrawer"></aside>
+
+  <!-- Dense-Cluster Tap Disambiguation Popover -->
+  <div class="disambig glass" id="disambigPop"></div>
+</div>
+
+<script type="module" src="/src/helium.js"></script></body></html>

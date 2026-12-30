@@ -1,0 +1,310 @@
+#empty,
+#notice {
+  position: fixed;
+  z-index: 59;
+  top: 48%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  border-radius: 22px;
+  padding: 14px 20px;
+  font-size: 13px;
+  max-width: 88vw;
+  width: max-content;
+}
+#notice {
+  top: 17%;
+  z-index: 180;
+  background: #162335ef;
+  color: white;
+  pointer-events: none;
+}
+.cmp-meta {
+  font-size: 10px;
+  color: #526079;
+}
+.cmp-vals select.ef {
+  border: 0;
+  cursor: pointer;
+  max-width: 72px;
+}
+.compare-strip {
+  flex-wrap: nowrap;
+  overflow: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+.compare-strip .cmp-card,
+body.is-compact .compare-strip .cmp-card {
+  flex: none;
+  min-width: max-content;
+}
+body.is-compact-port .compare-strip {
+  flex-direction: column;
+  max-height: min(30dvh, 220px);
+  align-items: stretch;
+}
+body.is-compact-port .cmp-card {
+  display: grid;
+  grid-template-columns: minmax(84px, 1fr) auto 28px;
+  align-items: center;
+  column-gap: 4px;
+  min-width: 0 !important;
+  padding: 4px 6px;
+}
+body.is-compact-port .cmp-hd {
+  display: contents;
+}
+body.is-compact-port .cmp-hd .left {
+  grid-column: 1;
+  grid-row: 1;
+}
+body.is-compact-port .cmp-hd .nm {
+  white-space: normal;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+body.is-compact-port .cmp-line {
+  width: 6px;
+}
+body.is-compact-port .cmp-x {
+  grid-column: 3;
+  grid-row: 1/3;
+}
+body.is-compact-port .cmp-vals {
+  grid-column: 2;
+  grid-row: 1;
+  align-items: center;
+  gap: 4px;
+}
+body.is-compact-port .cmp-meta {
+  grid-column: 1/3;
+  grid-row: 2;
+  font-size: 9.5px;
+}
+body.is-compact-port .cmp-sub {
+  display: none;
+}
+body.is-compact-land .cmp-card {
+  gap: 1px;
+}
+body.is-compact-land .cmp-sub {
+  display: none;
+}
+body.is-compact .cmp-vals select {
+  min-height: 24px;
+}
+body.is-4k .cmp-card,
+body.is-4k .desktop-matrix,
+body.is-4k .bottom-dock {
+  zoom: 1.23;
+}
+body.is-4k .desktop-matrix {
+  top: 80px;
+}
+body.is-4k .compare-strip {
+  bottom: 82px;
+}
+.rk-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-radius: 17px;
+}
+.rk-tabs button {
+  white-space: nowrap;
+}
+#pricingDrawer {
+  width: min(440px, 95vw);
+  font:
+    12px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  overscroll-behavior: contain;
+  color: #24334a;
+  background: #fafcfff2;
+  --accent: #0071e3;
+  --accent-soft: #0071e312;
+}
+.is-compact-port #pricingDrawer {
+  max-height: calc(100dvh - 130px - var(--safe-b) - var(--safe-t));
+  width: auto;
+}
+.is-compact-land #pricingDrawer {
+  width: min(400px, 76vw);
+}
+.is-4k #pricingDrawer {
+  width: 490px;
+}
+#pricingDrawer > * {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+#pricingDrawer .d-hd {
+  position: sticky;
+  top: -13px;
+  background: #fafcfff7;
+  backdrop-filter: blur(20px);
+  padding: 10px 0;
+  z-index: 5;
+}
+#pricingDrawer .d-hd .tg {
+  flex-wrap: wrap;
+}
+#pricingDrawer :is(select, input:not([type="checkbox"]), textarea, .code-area) {
+  background: white;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-height: 34px;
+  max-width: 100%;
+  width: 100%;
+  font: inherit;
+  padding: 7px;
+}
+#pricingDrawer .code-area {
+  font-size: 11px;
+  font-family: var(--mono);
+  overflow: auto;
+  max-height: 230px;
+  resize: vertical;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#pricingDrawer .axis-grid,
+#pricingDrawer .limit-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+#pricingDrawer .axis-grid label,
+#pricingDrawer .limit-grid label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-2);
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+#pricingDrawer .billing-detail {
+  background: #eaf3ff;
+  border-radius: 12px;
+  padding: 8px;
+  color: var(--text-2);
+}
+#pricingDrawer summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+#pricingDrawer .pricing-content {
+  font-size: 12px;
+  gap: 10px;
+}
+#pricingDrawer .panel-section {
+  margin: 0;
+  min-width: 0;
+  padding: 10px;
+  background: #ffffffac;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+#pricingDrawer
+  :is(
+    .btn-row,
+    .covered-btns,
+    .section-head,
+    .inline-check-row,
+    .covered-head
+  ) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+#pricingDrawer
+  :is(.btn-row, .inline-check-row, .limit-grid, .top-gap, .code-area) {
+  margin-top: 7px;
+}
+#pricingDrawer .inline-check-row span {
+  flex: 1;
+}
+#pricingDrawer .pricing-coverage-strip > span {
+  white-space: normal;
+}
+#pricingDrawer .mini-text-btn,
+#pricingDrawer .choice-chip {
+  border: 0;
+  border-radius: 9px;
+  background: #edf4fe;
+  padding: 5px 7px;
+  color: #1261aa;
+  cursor: pointer;
+  font-size: 11px;
+}
+#pricingDrawer .choice-chip.active {
+  background: #0071e3;
+  color: white;
+}
+#pricingDrawer .muted-text {
+  font-size: 11px;
+  color: #64748b;
+}
+#pricingDrawer .preview-card {
+  border: 1px solid #0071e370;
+}
+#pricingDrawer .preview-sample-wrap,
+#pricingDrawer .table-wrap {
+  overflow: auto;
+}
+#pricingDrawer .btn.primary {
+  background: #0071e3;
+  color: white;
+}
+#pricingDrawer .btn:disabled {
+  opacity: 0.45;
+}
+#pricingDrawer .pricing-tabs button {
+  border-radius: 12px;
+}
+#pricingDrawer :is(.btn, .segmented button, .pricing-tabs button) {
+  min-height: 33px;
+}
+#pricingDrawer .saved-plan-row {
+  flex-wrap: wrap;
+}
+#pricingDrawer .pricing-content > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.is-compact #pricingDrawer :is(.btn, .segmented button, .pricing-tabs button) {
+  min-height: 42px;
+}
+@media (max-width: 460px) {
+  #pricingDrawer .override-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  #pricingDrawer .pricing-tabs button {
+    font-size: 11px;
+    padding: 7px 4px;
+  }
+  #pricingDrawer .segmented button {
+    font-size: 11px;
+    padding: 3px 5px;
+  }
+}
+
+body.is-compact-land #btnPricing {
+  display: inline-flex !important;
+}
+#pricingDrawer .segmented button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#pricingDrawer .segmented button.active {
+  background: white;
+}
+@media (max-width: 590px) {
+  body.is-compact-land .brand-txt {
+    display: none;
+  }
+}

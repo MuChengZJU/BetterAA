@@ -1,6 +1,9 @@
 import { build } from "vite";
 import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 
+const project = process.env.BETTERAA_PROJECT || "betteraa";
+if (!/^[a-z0-9][a-z0-9-]{0,56}[a-z0-9]$/.test(project))
+  throw Error("Use a 2–58 character lowercase Pages project name");
 const kvId = process.env.BETTERAA_KV_ID;
 if (kvId && !/^[0-9a-f]{32}$/i.test(kvId))
   throw Error("Invalid BETTERAA_KV_ID");
@@ -20,12 +23,12 @@ const bindings = {
   kv_namespaces: [{ binding: "AA_DATA", id: kvId || "LOCAL_ONLY" }],
 };
 json(".cloudflare/wrangler.json", {
-  name: "betteraa",
+  name: project,
   pages_build_output_dir: "./pages",
   ...bindings,
 });
 json(".cloudflare/refresh.json", {
-  name: "betteraa-daily",
+  name: project + "-daily",
   main: "../cloudflare/refresh.js",
   workers_dev: false,
   preview_urls: false,
