@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@theme {
+  --color-aa-purple: #8842FD;
+  --color-aa-plum: #43003B;
+  --color-aa-purple-light: #C394FF;
+  --color-aa-purple-dark: #741A66;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --bg-app: #f7f6fb;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f1eef9;
+  --border-subtle: rgba(67, 0, 59, 0.10);
+  --border-strong: rgba(136, 66, 253, 0.28);
+  --text-primary: #171226;
+  --text-secondary: #584e6e;
+  --text-muted: #8a80a0;
+  --grid-line: rgba(67, 0, 59, 0.08);
+  --dock-bg: rgba(136, 66, 253, 0.05);
+}
+
+.dark {
+  --bg-app: #09080f;
+  --bg-surface: #12101d;
+  --bg-surface-2: #1b172b;
+  --border-subtle: rgba(195, 148, 255, 0.12);
+  --border-strong: rgba(136, 66, 253, 0.45);
+  --text-primary: #f4f1ff;
+  --text-secondary: #b5abc9;
+  --text-muted: #766d8c;
+  --grid-line: rgba(195, 148, 255, 0.09);
+  --dock-bg: rgba(136, 66, 253, 0.08);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+}
+
+/* Crisp custom scrollbars for 4K studio panes */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(136, 66, 253, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(136, 66, 253, 0.55);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,18 @@
+# Dependencies & builds
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.uv/
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+*.log
+.env
+.env.local

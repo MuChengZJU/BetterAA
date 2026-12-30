@@ -1,0 +1,9 @@
+[project]
+name = "better-aa"
+version = "0.1.0"
+description = "Keyless Artificial Analysis scraper & responsive 4K/Mobile Pareto Explorer"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+aa-scrape = "scraper.scrape_aa:main"
