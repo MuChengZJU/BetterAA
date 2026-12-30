@@ -295,13 +295,6 @@ function Filters({ s, set, models, close }) {
         <button
           className="btn primary"
           onClick={() => {
-            const intoDay = (Date.now() + 28800000) % 86400000;
-            delay =
-              d.sync === "refreshing"
-                ? 15000
-                : d.sync === "stale"
-                  ? 3600000
-                  : 86400000 - intoDay + 10000;
             set(d);
             close();
           }}
