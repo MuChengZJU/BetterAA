@@ -1,0 +1,411 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BetterAA 个人套餐与视图 v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "currency": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "usdToCurrency": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "pricing": {
+      "enum": [
+        "api",
+        "full",
+        "personal"
+      ]
+    },
+    "unmatched": {
+      "enum": [
+        "api",
+        "hide"
+      ]
+    },
+    "plans": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/plan"
+      },
+      "uniqueItems": true,
+      "maxItems": 3
+    },
+    "view": {
+      "$ref": "#/$defs/view"
+    }
+  },
+  "required": [
+    "version",
+    "currency",
+    "usdToCurrency",
+    "pricing",
+    "unmatched",
+    "plans"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "currency": {
+            "const": "USD"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "usdToCurrency": {
+            "const": 1
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "enum": [
+            "OpenAI",
+            "Anthropic",
+            "Google"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "monthlyPrice": {
+          "type": "number",
+          "minimum": 0
+        },
+        "utilization": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "default": 1
+        },
+        "coveredModels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "monthlyApiEquivalent": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "costFactor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/override"
+          },
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "source": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "asOf": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "name",
+        "provider"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "anyOf": [
+              {
+                "required": [
+                  "coveredModels"
+                ]
+              },
+              {
+                "required": [
+                  "monthlyApiEquivalent"
+                ]
+              },
+              {
+                "required": [
+                  "costFactor"
+                ]
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "coveredModels"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "monthlyApiEquivalent"
+                ]
+              },
+              {
+                "required": [
+                  "costFactor"
+                ]
+              }
+            ]
+          },
+          "else": {
+            "required": [
+              "overrides"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "monthlyApiEquivalent"
+            ]
+          },
+          "then": {
+            "required": [
+              "monthlyPrice"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "overrides"
+            ],
+            "properties": {
+              "overrides": {
+                "contains": {
+                  "required": [
+                    "monthlyApiEquivalent"
+                  ]
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "monthlyPrice"
+            ]
+          }
+        }
+      ]
+    },
+    "override": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "effort": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "monthlyApiEquivalent": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "costFactor": {
+          "type": "number",
+          "minimum": 0
+        },
+        "taskCost": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "asOf": {
+          "type": "string",
+          "format": "date"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "monthlyApiEquivalent"
+          ]
+        },
+        {
+          "required": [
+            "costFactor"
+          ]
+        },
+        {
+          "required": [
+            "taskCost"
+          ]
+        }
+      ],
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "taskCost"
+            ]
+          },
+          "then": {
+            "required": [
+              "effort"
+            ]
+          }
+        }
+      ]
+    },
+    "view": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "enum": [
+            "score",
+            "cost",
+            "apiCost",
+            "time",
+            "tokens"
+          ]
+        },
+        "y": {
+          "enum": [
+            "score",
+            "cost",
+            "apiCost",
+            "time",
+            "tokens"
+          ]
+        },
+        "sort": {
+          "enum": [
+            "score",
+            "cost",
+            "apiCost",
+            "time",
+            "tokens"
+          ]
+        },
+        "families": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "efforts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "hidden": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "pinnedIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "uniqueItems": true
+        },
+        "log": {
+          "type": "boolean"
+        },
+        "connections": {
+          "type": "boolean"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "only": {
+          "type": "boolean"
+        },
+        "maxCost": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxTime": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minScore": {
+          "type": "number",
+          "minimum": 0
+        },
+        "query": {
+          "type": "string"
+        },
+        "labels": {
+          "enum": [
+            "智能",
+            "密集",
+            "关闭"
+          ]
+        },
+        "opacity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "line": {
+          "enum": [
+            "实线",
+            "虚线",
+            "点线",
+            "隐藏"
+          ]
+        },
+        "tokenMetric": {
+          "enum": [
+            "total",
+            "input",
+            "output",
+            "reasoning",
+            "answer"
+          ]
+        }
+      },
+      "required": []
+    }
+  }
+}

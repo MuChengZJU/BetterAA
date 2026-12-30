@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "currency": "CNY",
+  "usdToCurrency": 7.2,
+  "pricing": "personal",
+  "unmatched": "api",
+  "plans": [
+    {
+      "provider": "OpenAI",
+      "name": "Pro 100 · 演示",
+      "monthlyPrice": 368,
+      "utilization": 0.8,
+      "coveredModels": [
+        "GPT-6.3 Astra",
+        "GPT-6 Luna"
+      ],
+      "monthlyApiEquivalent": 4000,
+      "overrides": [
+        {
+          "model": "GPT-6.3 Astra",
+          "monthlyApiEquivalent": 3200
+        },
+        {
+          "model": "GPT-6.3 Astra",
+          "effort": "high",
+          "costFactor": 0.12
+        }
+      ]
+    },
+    {
+      "provider": "Google",
+      "name": "Ultra 5x · 演示",
+      "overrides": [
+        {
+          "model": "Gemini 4 Neon",
+          "effort": "medium",
+          "taskCost": 1.65
+        }
+      ]
+    }
+  ],
+  "view": {
+    "x": "cost",
+    "y": "score",
+    "log": true,
+    "families": [
+      "GPT",
+      "Claude",
+      "Gemini"
+    ],
+    "efforts": [
+      "high",
+      "medium"
+    ],
+    "maxTime": 10,
+    "only": false,
+    "line": "虚线",
+    "opacity": 70
+  }
+}
