@@ -2,7 +2,7 @@
 
 **[产品需求与验收文档（Kimi 开发入口）](docs/PRD.md)**
 
-先阅读双端画布布局、真实数据口径和验收用例。目标部署为 Cloudflare Pages，数据由独立定时任务更新。
+[正式站](https://betteraa.pages.dev/) 已部署到 Cloudflare Pages。Kimi 本轮只优化前端，先读需求文档第 6、7 节。页面通过同源 [`/models.json`](https://betteraa.pages.dev/models.json) 读取数据，独立 Worker 每日更新。
 
 在手机和大屏上比较 Artificial Analysis 模型的智能指数、单任务费用与耗时。用帕累托前沿找出在预算和时间限制下值得进一步比较的模型与思考档位。
 
@@ -10,8 +10,8 @@
 
 - [GPT](https://github.com/MuChengZJU/BetterAA/tree/GPT) 包含 AA Lens 的 React 界面、数据同步、部署脚本与测试。
 - [Gemini](https://github.com/MuChengZJU/BetterAA/tree/Gemini) 包含 TypeScript 界面、厂商 Logo、分层筛选和历史快照分析。
-- `Kimi` 为计划中的整合分支，开发前从 `main` 创建。
-- `main` 作为共同起点，供后续比较与整合。
+- `Kimi` 为前端开发分支，以需求文档指定的 `GPT` 代码为基线。
+- `main` 存放需求和验收说明。推送 GitHub 不会自动发布生产站。
 
 ## 比较前端时建议检查
 

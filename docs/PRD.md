@@ -2,21 +2,23 @@
 
 **产品名** BetterAA　·　**英文全称** Better Artificial Analysis　·　**目标版本** v1　·　**实现分支** `Kimi`
 
+> **Kimi 本轮只做前端。** [正式站](https://betteraa.pages.dev/) 已上线，[数据接口](https://betteraa.pages.dev/models.json) 和每日同步已部署。先读第 6、7 节。保留现有数据读取、构建和回退机制，交付到 `Kimi` 分支。无需 Cloudflare 权限，不要发布生产站或修改定时任务。
+
 打开网页，先看到一张能直接操作的帕累托图。用户能在几秒内看清哪些配置值得比较，点开一个型号就能判断再加一档思考要多花多少钱、多等多久、能提高几分。手机竖屏和 27 英寸 4K 横屏都是主要使用场景。
 
 ## 1. 先做什么
 
-1. 从 `main` 新建 `Kimi` 分支。分别读取 [GPT](https://github.com/MuChengZJU/BetterAA/tree/GPT) 和 [Gemini](https://github.com/MuChengZJU/BetterAA/tree/Gemini)。两套实现目录和提交历史不同，按模块移植，保留原分支供比较。
-2. 先统一数据，跑通第 8 节的固定样本。设计阶段直接使用真实配置与 Logo。若已有选定小样，按选定方向实现。若尚未选定，先完成第 3 节的风格比较，再定稿。
-3. 优先完成从全量浏览、筛选、定位、档位比较到分享视图的完整流程。再补历史分析、可选 AI 和发布验证。提交中说明继承了哪些模块、修改了什么、还有哪些限制。
-4. 交付到 `Kimi` 分支，附可访问的预览、双端截图、测试结果与部署说明。通过验收后再合入 `main`。
+1. 从 `main` 阅读本需求。以 [GPT 生产代码基线](https://github.com/MuChengZJU/BetterAA/tree/51f53d8c31b06b0c0b50a8cb332c20986714752e) 为起点新建 `Kimi` 分支，已有分支则在原分支继续，保留已有工作。`main` 当前只放文档。参考 [Gemini](https://github.com/MuChengZJU/BetterAA/tree/Gemini) 的前端模块，避免整仓覆盖。
+2. 用第 8 节的固定样本验证计算。设计阶段直接使用真实配置与 Logo。已有选定小样时按选定方向实现，否则先完成第 3 节的风格比较。
+3. 优先完成全量浏览、筛选、定位、档位比较和分享视图。历史分析和可选 AI 只做现有接口与浏览器能力支持的部分。需要新增服务的需求单独列出。
+4. 提交前端改动、双端截图、测试结果和可复现的本地预览步骤。有独立预览链接可一并附上。由维护者验收后切换前端。
 
 | 参考实现 | 可复用部分 | 整合时注意 |
 | --- | --- | --- |
 | [GPT 前端](https://github.com/MuChengZJU/BetterAA/tree/GPT/src) | `core.js` 中的前沿、轴交换、筛选和 JSON 配置，`Chart.jsx` 中的标签避让与图榜联动 | 取消默认常驻的排名栏。把“AI 助手”里的本地规则与真实模型调用分开。 |
-| [GPT 数据层](https://github.com/MuChengZJU/BetterAA/blob/GPT/worker/index.js) | 版本核验、型号页补全、缓存和失败回退 | 当前按访问触发。迁移至独立定时任务，保留失败保护。 |
+| [GPT 数据层](https://github.com/MuChengZJU/BetterAA/blob/GPT/worker/index.js) | 配置 ID、指标口径、快照格式 | 已由独立 Worker 定时采集，前端只读同源接口。 |
 | [Gemini 前端](https://github.com/MuChengZJU/BetterAA/tree/Gemini/web/src) | `lib/analytics.ts` 中的档位收益、快照差异、约束推荐，`lib/nlConfig.ts` 中的可选模型接口 | 去掉左右常驻栏和手机常驻榜单。预算等条件参与前沿计算。不要默认持久化密钥。 |
-| [Gemini 采集](https://github.com/MuChengZJU/BetterAA/blob/Gemini/scraper/scrape_aa.py) | 厂商、子系列、代际识别，Logo 及历史快照 | 避免将未知档位填为 High，避免将估算 Token 当作实测值。 |
+| [Gemini 采集](https://github.com/MuChengZJU/BetterAA/blob/Gemini/scraper/scrape_aa.py) | 厂商、子系列与代际的识别规则 | 仅参考分类逻辑，不运行另一套采集。未知档位不补 High，估算 Token 不当作实测值。 |
 
 ## 2. 用户需要完成的四件事
 
@@ -72,7 +74,7 @@
 2. **筛选语义**。同层多选取并集，不同条件取交集。费用与耗时上限、最低分均含边界。缺少对应指标的记录无法通过该项阈值。固定仅提升可见性，超出条件时提示并提供恢复入口，不能悄悄混入计算。显示已生效条件、匹配数、入图数和前沿数。空结果可一键撤销或重置。
 3. **图榜联动**。榜单在浮层中按分数、费用、耗时排序。点选行定位散点，点选散点定位行。详情展示厂商、完整型号、档位、原始名称、分数、费用、时间、输入与输出 Token、思考与回答 Token、评测总费用、版本及 AA 来源。支持同型号全档位并排比较。
 4. **可解释分析**。给出约束内最高分、达到目标分数的最低费用或最短耗时方案。逐档展示分数增量、费用差或倍数、耗时差。遇到新增成本为零、分数倒退或数据缺失时直说。历史快照展示新增、消失和同 ID 指标变化。缺少历史时提示数据不足，指数版本变更时明确标记不可直接比较。
-5. **视图与导出**。提供全量、仅前沿、GPT 全系列、预算内最优等预设。支持本机保存、命名、删除、复制链接、JSON 导入导出、当前榜单 CSV 和矢量图 SVG。分享保留轴、筛选、样式、固定点和快照选择。默认跟随最新数据，指定历史快照失效时显示提示。链接和文件必须排除密钥。
+5. **视图与导出**。提供全量、仅前沿、GPT 全系列、预算内最优等预设。支持本机保存、命名、删除、复制链接、JSON 导入导出、当前榜单 CSV 和矢量图 SVG。分享保留轴、筛选、样式和固定点，默认跟随最新数据。可带上分享时的更新时间供比对。接收端缺少对应本地快照时说明日期差异，不承诺还原历史。链接和文件必须排除密钥。
 
 ### 可用于验收的 JSON 配置
 
@@ -96,14 +98,35 @@
 
 数组为空表示该项不限。配置中的 `maxTime` 使用分钟，数据接口的 `time` 使用秒。若扩展为按型号独立选择档位，保留旧 JSON 的兼容入口并补充新格式示例。
 
-## 6. 数据来源与同步
+## 6. 前端数据接口与指标口径
+
+### 6.1 唯一线上数据入口
+
+页面使用 `fetch("/models.json", { cache: "no-cache" })`。沿用 [GPT 的 Loader](https://github.com/MuChengZJU/BetterAA/blob/GPT/src/main.jsx) 或保留等效行为。使用同源相对路径，避免硬编码生产域名、直连 AA、读取 GitHub 原始文件或把快照打包成永不更新的常量。接口无需登录或密钥，支持 `GET` 和 `HEAD`，其他方法返回 405。无公开写入、强制刷新或历史查询接口。
+
+| JSON 字段 | 前端如何使用 |
+| --- | --- |
+| `version`、`updated`、`source`、`index` | 指数版本字符串、最后成功采集时间（ISO 8601）、榜单和评测页 URL。显示时间时注明时区，不用浏览器请求时间代替。 |
+| `total`、`models[]` | 上游目录总数和已收录的有分数配置。榜单总数用 `models.length`，筛选后数量、入图数和前沿数分别计算。 |
+| `schedule`、`sync` | 生产值为 `daily-utc-0` 和 `current` 或 `stale`。本地内置快照可能没有这两个字段。 |
+| 每条配置的 `id`、`name`、`model`、`slug` | 字符串配置 ID、含档位的原名、型号名和型号页标识。按 `id` 选中、固定和去重，按 `slug` 分组。 |
+| `provider`、`family`、`effort`、`open` | 厂商、系列、思考档位、是否开放权重。子系列与代际可在前端派生，保留原值并兼容未知项。 |
+| `score`、`cost`、`time` | 智能指数、美元/任务、秒/任务。分钟筛选需换算，零与缺失分开处理。 |
+| `inputTokens`、`tokens.output`、`tokens.reasoning`、`tokens.answer` | 单任务输入、总输出、思考和回答 Token。嵌套对象及明细允许缺失。 |
+| `inputPrice`、`outputPrice`、`evalCost`、`detailSource` | 输入及输出单价（美元/百万 Token）、整套评测费用（美元）、补全明细的来源标识。型号链接用 `slug`。 |
+
+- 首次打开及标签页恢复可见时读取。常开页面在北京时间 08:15 复查，收到 `stale` 后每 15 分钟复查。合并并发请求，刷新时保留当前筛选与选中状态。读取接口不会触发抓取。
+- 响应头 `X-BetterAA-Source: kv` 表示读取云端快照，`build` 表示回退到内置快照。两者都可能返回 HTTP 200。以 `sync` 判断时效，`stale` 时保留图表并显示“数据可能过期”和快照时间。首次请求失败且无数据时提供重试，后续请求失败或返回无效数据时保留上次可用结果。
+- 线上仅提供最新快照。历史比较限于用户本地已有或导入的真实快照。缺少样本时提示数据不足，不请求 KV 内部路径，不为此新增接口。
+
+### 6.2 真实样本与前端适配
 
 采用 [AA 模型榜单](https://artificialanalysis.ai/leaderboards/models)、[智能指数评测页](https://artificialanalysis.ai/evaluations/artificial-analysis-intelligence-index) 和公开型号页。固定测试基准如下，线上新增模型不应被这些数字限制。
 
 - [GPT 快照](https://github.com/MuChengZJU/BetterAA/blob/aa813e7ce928c4a8dd08854de17e2903900220d6/public/models.json) 提供智能指数、任务成本和 Token 明细。
 - [Gemini 快照](https://github.com/MuChengZJU/BetterAA/blob/11eec5107ef6be6076d4798beb10c8e9396a0094/web/public/data/latest.json) 提供更完整的模型目录、子系列和细分评测。[厂商 Logo 目录](https://github.com/MuChengZJU/BetterAA/tree/11eec5107ef6be6076d4798beb10c8e9396a0094/web/public/logos) 含 59 个文件，缺图时使用文字回退。
 
-| 统一口径 | 合并规则 |
+| 统一口径 | 两个分支的样本对照规则（生产数据以接口为准） |
 | --- | --- |
 | 一条记录对应一个配置 | 以 AA 的配置 ID 关联，型号用 release slug 分组。保存原名、来源、抓取时间和指数版本。切勿仅按展示名合并档位。 |
 | 思考强度 | 以型号页明确的 effort 和原始后缀为准。只知道是否推理时显示“推理，档位未知”或“非推理”。两份固定样本在 105 条同 ID 数据中有 12 条档位不一致，需记录差异，禁止默认补 High。 |
@@ -111,23 +134,33 @@
 | 资源开销 | 每任务输入、输出、思考、回答 Token 分开存。优先使用 AA 披露值，Gemini 的耗时乘速度估计值只能标为估算。评测总费用、单任务费用和每百万 Token 单价分别展示。 |
 | 零与缺失 | 缺失显示“—”。零费用不等于未定价，也不代表实际服务免费。费用对数轴排除零值，在线性轴恢复。榜单说明未入图原因。 |
 
-每日校验版本、ID 唯一性、字段类型、覆盖率和行数变化。主数据明显异常、解析失败或版本冲突时保留上一份成功快照，显示失败状态和最后成功时间。先写带日期的历史文件，验证后切换最新索引。相同内容重复运行不得生成重复记录。增量补全新增与变化的型号页，限制并发，尊重上游限流。页面注明来源和独立项目身份，公开发布前核对数据及商标使用条件。
+页面注明来源和独立项目身份。公开发布前核对数据及商标使用条件。
 
-## 7. AI 边界与部署
+## 7. 线上部署与改动范围
+
+### 7.1 当前运行方式
+
+| 组件 | 已部署的行为 |
+| --- | --- |
+| [Cloudflare Pages](https://betteraa.pages.dev/) | 项目 `betteraa`，生产分支标识 `GPT`，通过 Wrangler 直接上传。手机和电脑无需登录。推送 GitHub 分支不会自动发布。 |
+| [Pages 只读接口](https://github.com/MuChengZJU/BetterAA/blob/GPT/cloudflare/pages.js) | 仅 `/models.json` 经 `_worker.js` 处理，其余请求由 Pages 托管静态资源。KV 读取缓存 60 秒，HTTP 响应为 `Cache-Control: no-store`。 |
+| [定时 Worker](https://github.com/MuChengZJU/BetterAA/blob/GPT/cloudflare/refresh.js) | `betteraa-daily` 仅接收 Cron 事件。UTC 表达式 `0 0,1,4 * * *`，北京时间每天 08:00 抓取，09:00 和 12:00 补试。按北京时间判断当天是否已成功，成功即跳过后续抓取。无人访问也会执行，不消耗 GPT 额度。 |
+| 共享 Workers KV | 命名空间 `betteraa-data`，绑定 `AA_DATA`。校验后先写 `history/YYYY-MM-DD`（保留 31 天），再写 `latest`（最近成功快照）。历史键只供后端使用。 |
+
+[采集器](https://github.com/MuChengZJU/BetterAA/blob/GPT/worker/index.js) 核对两个主页面的指数版本、ID 唯一性、行数和指标覆盖率，每轮最多补充六个型号页。抓取或校验失败时保留旧数据。北京时间 08:15 仍未取得当日更新，接口标记 `stale`。KV 无数据或读取异常时返回构建随附的 `public/models.json`，同样标记 `stale`。无需浏览器、开发机、ChatGPT Sites 或额外的 GitHub Actions 调度。
+
+### 7.2 换前端时保留哪些文件
+
+- **Kimi 可以改** `src/` 内的布局、交互、图表、筛选、分析和展示适配，以及 `index.html`、前端图标、样式和相关测试。可按需增补前端依赖并同步锁文件，保留原有构建与测试命令。
+- **保持原样** `cloudflare/`、`worker/`、`scripts/build-pages.mjs`、`scripts/sync.py`、`public/models.json` 及现有同步测试。不要变更 KV、Cron、生产域名、路由或 API 格式。若发现数据问题，附配置 ID 和复现步骤交给维护者。
+- **本地验证** 在包含 GPT 代码的分支依次执行 `npm ci`、`npm test`、`npm run build:pages`。用 `npm run dev` 浏览真实内置快照。无 `BETTERAA_KV_ID` 时构建使用 `LOCAL_ONLY`，仅供本地检查。不要把 Cloudflare 凭据或部署配置放入前端、仓库或导出文件。
+- **维护者发布** 验收后使用现有 `BETTERAA_KV_ID` 执行 [`npm run build:pages`](https://github.com/MuChengZJU/BetterAA/blob/GPT/scripts/build-pages.mjs)，保留 `.cloudflare/wrangler.json` 的 `AA_DATA` 绑定和 `.cloudflare/pages/` 中的 `_worker.js`、`_routes.json`、`models.json`。只向原 Pages 项目上传完整 Pages 产物。单独上传 Vite 静态目录会丢失动态接口。换前端无需重新部署 `betteraa-daily`。
+
+### 7.3 AI 使用边界
 
 **本地功能始终可用**。日常浏览、筛选、推荐计算、快照对比、每日更新均不调用模型。规则匹配命名为“快捷筛选”，确定性统计命名为“数据分析”。提供复制当前数据及提示词、粘贴 JSON 的免密钥路径。
 
 **可选真实 AI**。用户自带密钥（BYOK）时显示服务商、模型名、请求目标、发送的数据范围及费用承担方。用户主动提交才调用，默认不保存密钥。未配置时清楚标明未连接，不能暗示使用了 ChatGPT 订阅。模型只返回受校验的配置和分析，先预览再应用。调用失败仍能使用本地功能。不得向未验证的任意代理转发密钥。
-
-**发布目标**。直接使用 Cloudflare Pages 公网 HTTPS，手机和电脑均无需登录 ChatGPT。首选项目名 `betteraa`，候选地址 `betteraa.pages.dev`。备选 `better-artificial-analysis.pages.dev`。最终地址以 Cloudflare 分配为准。独立域名需另行确认所有权与 DNS，项目命名不代表已注册域名。
-
-**推荐架构**（实现可等效替换）
-
-- Pages 连接 GitHub，发布前端静态构建产物。生产分支为整合后的 `main`，开发期使用分支预览。Vite 只输出静态资源，避免把旧 Sites Worker 的 `dist/server` 当作前端目录。
-- 独立 Worker 通过 Cron Triggers 每日同步 AA，即使无人访问也要更新。建议北京时间 08:00，UTC 表达式 `0 0 * * *`。用 R2 保存最新及历史快照，Pages Functions 通过同一存储绑定提供同源只读数据接口。浏览器恢复前台或跨天时检查新版本。
-- 仅部署 Pages 静态文件无法定时执行抓取。也可以用 GitHub Actions 定时运行 Python 脚本，校验后发布静态快照。只启用一种调度，记录失败与重试，核对实际用量和免费额度。日常更新不依赖开发机、ChatGPT Sites 或 GPT 定时任务。
-- 公开站点不得暴露管理密钥或无鉴权写入接口。密钥放在平台 Secrets。新站验证后再决定旧站去留。
-- 官方参考：[Pages Git 集成](https://developers.cloudflare.com/pages/configuration/git-integration/) · [定时触发器](https://developers.cloudflare.com/workers/configuration/cron-triggers/) · [自定义域名](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 
 ## 8. 验收清单
 
@@ -143,6 +176,8 @@
 | A6 | 双端打开全量、仅前沿、GPT 全档位，再选中密集点并开榜单 | 刻度可读，标签不相互压盖，选中点和浮层不互遮。能从榜单定位重合点。缩放与拖动不改变真实数值。 |
 | A7 | 在手机保存和复制视图，用桌面打开链接，再导出 JSON、CSV、SVG | 同一快照下配置、筛选结果、前沿一致。导出单位明确，文件可打开，凭据不随数据传播。 |
 | A8 | 无 Key、有效 BYOK、错误 Key 分别测试 | 本地功能始终可用。仅显式调用发出模型请求。失败可恢复，无静默付费回退。 |
-| A9 | 无登录态访问生产网址，触发一次定时处理，再模拟源站失败 | 无需 GPT 登录。能从持久存储读回新数据。更新失败时旧快照继续可用，时间和错误状态可见。 |
+| A9 | 本地回放真实接口响应，分别测试 `current`、`stale`、断网和首次加载失败 | 正常显示当前数据。过期或断网时保留已有图表并提示时间，首次失败可重试。测试不触发生产抓取。 |
+| A10 | 对照 GPT 基线检查改动和 Pages 构建产物 | 后端与调度文件无改动。构建保留接口路由、处理函数及回退快照。更换数据后筛选、图榜联动仍可用。 |
+| A11 | 维护者发布后在手机和电脑匿名打开正式站并检查 `GET /models.json` | 正常时来源为 `kv`、状态为 `current`。核对 `updated`、版本及实际记录数。下一次定时运行后核对时间推进，不能仅凭 HTTP 200 判断更新成功。 |
 
-**交付证据**　提供固定样本自动测试结果、双端同场景截图、可运行命令、已验证的预览链接、数据最后同步时间和未完成项。区分“已实现”“已部署”和“已验证定时运行”。
+**交付证据**　提供固定样本自动测试结果、双端同场景截图、本地预览命令、数据快照时间和未完成项。Kimi 负责 A1 至 A10，A11 由维护者发布后检查。
