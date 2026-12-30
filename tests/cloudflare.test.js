@@ -73,3 +73,14 @@ test("Pages endpoint is read only and falls back to the bundled snapshot", async
   };
   assert.equal((await (await get()).json()).sync, "stale");
 });
+
+test("Worker uses manual redirects and rejects redirected AA pages", async (t) => {
+  const store = memoryStore();
+  const request = t.mock.method(globalThis, "fetch", async () =>
+    Response.redirect("https://example.test/", 302),
+  );
+  await assert.rejects(refresh(store, start), /http_302/);
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(request.mock.calls[0].arguments[1].redirect, "manual");
+  assert.equal(await store.get("latest"), undefined);
+});

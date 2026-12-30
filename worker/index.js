@@ -65,7 +65,7 @@ async function page(url) {
         accept: "text/html",
       },
       signal: ac.signal,
-      redirect: "error",
+      redirect: "manual",
     });
     if (!response.ok) throw Error("http_" + response.status);
     return readPage(await response.text());
