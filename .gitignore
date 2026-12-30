@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env*
+__pycache__/
+*.tmp
+screens/
+build/
+offline/
+.openai/hosting.json
+.dev.vars
+.wrangler/

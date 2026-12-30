@@ -1,0 +1,30 @@
+{
+  "name": "aa-lens",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test tests/*.test.js && python3 -m unittest discover -s tests",
+    "dev": "vite",
+    "build": "node scripts/build-site.mjs",
+    "sync": "python3 scripts/sync.py",
+    "e2e": "node tests/browser.js",
+    "offline": "vite build --outDir offline && python3 scripts/offline.py"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
+    "@lobehub/icons-static-svg": "^1.107.0",
+    "d3-scale": "^4.0.3",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
+  }
+}
