@@ -591,7 +591,9 @@ function DataInfo({ data, analysis }) {
         条具备本版智能指数。
         {window.aaSnapshot
           ? "当前使用离线快照。"
-          : "按北京时间每天首次访问时更新，页面保持打开也会跨天检查。失败时保留已验证的快照，一小时后可重试。"}
+          : data.schedule === "daily-utc-0"
+            ? "每天北京时间 08:00 自动抓取，失败后于 09:00 和 12:00 重试。数据未更新时展示上次成功的快照。"
+            : "按北京时间每天首次访问时更新，页面保持打开也会跨天检查。失败时保留已验证的快照，一小时后可重试。"}
       </p>
       <p>
         费用为当前价格下加权的单任务美元开销。耗时是各项评测的任务耗时中位数按指数权重加权的结果。可用时补充单任务输入、输出
@@ -1020,6 +1022,18 @@ function Loader() {
         .then((r) => r.json())
         .then((d) => {
           if (!d.models?.length) throw Error();
+          if (d.schedule === "daily-utc-0") {
+            // Check shortly after the daily refresh even when the tab stays open.
+            const utcDay = Date.now() % 86400000;
+            delay =
+              d.sync === "stale"
+                ? 900000
+                : utcDay < 15 * 60000
+                  ? 15 * 60000 - utcDay
+                  : 86400000 - utcDay + 15 * 60000;
+            set(d);
+            return;
+          }
           const intoDay = (Date.now() + 28800000) % 86400000;
           delay =
             d.sync === "refreshing"

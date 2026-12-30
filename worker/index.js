@@ -29,6 +29,16 @@ export function readPage(html) {
   const offset = data.indexOf(marker);
   if (!version || offset < 0) throw Error("source_format");
   const start = offset + marker.length - 1;
+  // Fast path for known AA layouts. Fall back to bracket matching on changes.
+  for (const next of ["manifest", "defaultSlugs", "defaultModels"]) {
+    const end = data.indexOf('],"' + next + '":', start);
+    if (end < 0) continue;
+    try {
+      return { version, rows: JSON.parse(data.slice(start, end + 1)) };
+    } catch {
+      /* another list preceded the property */
+    }
+  }
   let depth = 0,
     quoted = false;
   for (let j = start; j < data.length; j++) {
@@ -198,7 +208,11 @@ export async function current(
       return { ...saved, sync: "current" };
     const last = await bucket.get(retryKey),
       attempt = await last?.json();
-    if (attempt && !attempt.done && now - attempt.started < (attempt.failed ? 3600000 : 120000))
+    if (
+      attempt &&
+      !attempt.done &&
+      now - attempt.started < (attempt.failed ? 3600000 : 120000)
+    )
       return {
         ...previous,
         sync: attempt.failed ? "stale" : "refreshing",
@@ -214,7 +228,9 @@ export async function current(
     try {
       const fresh = await refresh(previous);
       await write(bucket, snapshotKey, fresh);
-      await write(bucket, retryKey, { started: now, done: true }).catch(() => {});
+      await write(bucket, retryKey, { started: now, done: true }).catch(
+        () => {},
+      );
       return { ...fresh, sync: "updated" };
     } catch (error) {
       const failed =

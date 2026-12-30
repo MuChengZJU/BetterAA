@@ -9,3 +9,4 @@ offline/
 .openai/hosting.json
 .dev.vars
 .wrangler/
+.cloudflare/

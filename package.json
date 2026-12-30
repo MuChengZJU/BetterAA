@@ -8,7 +8,8 @@
     "build": "node scripts/build-site.mjs",
     "sync": "python3 scripts/sync.py",
     "e2e": "node tests/browser.js",
-    "offline": "vite build --outDir offline && python3 scripts/offline.py"
+    "offline": "vite build --outDir offline && python3 scripts/offline.py",
+    "build:pages": "node scripts/build-pages.mjs"
   },
   "keywords": [],
   "author": "",

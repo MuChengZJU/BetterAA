@@ -13,7 +13,7 @@ npm ci
 npm run dev
 ```
 
-开发模式使用内置快照。执行 `npm test` 检查计算和同步逻辑，执行 `npm run build` 构建 Worker。无需密钥即可在本地运行。发布到自己的 Sites 项目时，复制 `.openai/hosting.example.json` 为 `.openai/hosting.json`，填写自己的项目 ID 再构建。该文件已从版本控制排除。此仓库不会自动部署。
+开发模式使用内置快照，无需密钥即可运行。执行 `npm test` 检查计算和同步逻辑，执行 `npm run build:pages` 构建 Cloudflare Pages 版本。
 
 ## AA Lens
 
@@ -46,18 +46,31 @@ npm run dev
 }
 ```
 
-数组留空表示不限。选填的 `models` 使用原始型号名，`maxCost` 单位为美元，`maxTime` 单位为分钟，`minScore` 指最低智能指数。导入配置以默认值为起点。链接携带筛选和图表选项，访问者还需要相应站点权限。链接与本机视图都不冻结数据，不保存临时缩放位置。
+数组留空表示不限。选填的 `models` 使用原始型号名，`maxCost` 单位为美元，`maxTime` 单位为分钟，`minScore` 指最低智能指数。导入配置以默认值为起点。链接携带筛选和图表选项。链接与本机视图都不冻结数据，不保存临时缩放位置。
 
-## 独立托管
+## Cloudflare Pages 独立托管
 
-托管版运行在 Sites 的 Cloudflare Worker，所有者登录后可访问。R2 持久化存放最新成功快照，浏览器本地保存筛选视图。站点不依赖开发机，不使用 GPT 调度或模型 API。
+前端使用 Cloudflare Pages 直接上传。每天北京时间 08:00，独立 Worker `betteraa-daily` 从 AA 抓取并校验数据。09:00 和 12:00 检查当天是否成功，尚未成功才重试。无需有人打开网页，不调用模型 API，也不依赖本地电脑或 ChatGPT 定时任务。
 
-北京时间每天首次读取 /models.json 时同步。网页开着时跨天自动检查，切回标签页也检查。无人访问且所有标签页关闭时不会发起网络请求，下次打开补查当日数据。每天成功一次后复用结果。失败时继续返回旧数据，一小时后可重试。站点内置初始快照，R2 暂不可用时仍能浏览。状态 current、updated、refreshing、stale 分别表示当天缓存、刚更新、其他设备正在更新、回退快照。
+- Worker 仅设 Cron Trigger，没有公开写入接口。共享 KV 的 `latest` 保存最后一次成功快照，`history/YYYY-MM-DD` 保留 31 天。采集器每轮读取两个主页面，最多补充六个新增型号页面。
+- Pages 仅在 `/models.json` 运行函数。KV 暂不可用时回退到构建内置快照。响应头 `X-BetterAA-Source` 区分 `kv` 和 `build`，正文包含 `updated` 和 `sync`。到 08:15 仍无当日数据会显示过期提示。
+- 后续替换前端时，保留同源 `/models.json`、`_worker.js`、`_routes.json` 和 `AA_DATA` 绑定，只需重新发布 Pages。直接上传模式下推送 Git 分支不会触发发布。
 
-- Node 22.12+ 和 Python 3.10+。执行 npm ci、npm test、npm run build。构建输出为 dist/server/index.js，配置后同时生成 dist/.openai/hosting.json，托管要求绑定名 BUCKET 的 R2。发布时使用与源码版本一致的构建产物。
-- worker/index.js 负责在线采集及快照读写，每次最多两个主页面和六个新增型号页面。版本变化导致大量新增明细时，后续访问日继续补齐。
-- npm run dev 用内置快照调试界面。npm run sync 用 Python 更新内置快照。npm run offline 生成 offline/AA-Lens.html。
-- npm test 覆盖前沿、轴方向、空值、配置、页面解析、跨日、并发和失败回退。运行 npm run offline 后，在一个终端运行 python3 -m http.server 4173 --bind 127.0.0.1 --directory offline，在另一个终端运行 URL=http://127.0.0.1:4173 npm run e2e。可用 CHROME 指定 Chromium 路径。
+### 发布步骤
+
+安装 Wrangler 4 并运行 `wrangler login`。首次部署在同一账号创建 Pages 项目 `betteraa`（生产分支 `GPT`）和 KV 命名空间 `betteraa-data`。已有项目复用原绑定。将命名空间 ID 设为环境变量 `BETTERAA_KV_ID`，未设置时生成的配置仅供本地测试。
+
+```sh
+npm ci
+npm test
+npm run build:pages
+wrangler deploy --config .cloudflare/refresh.json
+(cd .cloudflare && wrangler pages deploy pages --project-name betteraa --branch GPT)
+```
+
+首次定时同步前可用已校验的快照初始化空 KV。发布后检查 `/models.json` 的来源、记录数和更新时间，并在 Cloudflare 控制台核对 Cron。Cloudflare 的用量按所用账户套餐计算。
+
+本地调试用 `npm run dev`。用 `npm run sync` 更新内置快照，`npm run offline` 生成离线文件。旧的 `npm run build` 仅供兼容原托管方式。
 
 ## 数据来源与更新约定
 
